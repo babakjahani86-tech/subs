@@ -1,0 +1,6 @@
+{
+  "name": "کینتیک استودیو — سیستم تولید زیرنویس موشن فارسی",
+  "description": "استودیو استخراج، تصحیح فارسی و ساخت زیرنویس موشن کینتیک با معماری بهینه برای پایپ‌لاین لوکال ASUS ROG Strix G16 (G614JU).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
