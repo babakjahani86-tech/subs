@@ -1,13 +1,16 @@
-# Install PyTorch CUDA 12.8 first:
-# uv pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
+# Prevent uv/pip from silently replacing PyTorch CUDA 12.8 with CPU wheels from PyPI:
+--extra-index-url https://download.pytorch.org/whl/cu128
 
 faster-whisper>=1.1.0
 whisperx[fast]>=3.3.1
 silero-vad>=5.1.2
-hazm>=0.10.0
 stable-ts>=2.18.0
 numba>=0.60.0
 watchdog>=5.0.0
+
+# Optional Persian NLP normalizer (asr-engine/persian_normalizer.py has a full zero-dependency
+# Regex + ZWNJ fallback, so the pipeline works 100% cleanly on Windows even without hazm):
+# hazm>=0.10.0
 
 # Optional for videos with loud background music (uses chunk_duration=180 on 6GB VRAM):
 # audio-separator[gpu]>=0.24.0

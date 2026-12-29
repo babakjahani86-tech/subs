@@ -1,5 +1,5 @@
 import React from 'react';
-import { Composition } from 'remotion';
+import { Composition, type CalculateMetadataFunction } from 'remotion';
 import {
   PersianCaptionComposition,
   type PersianCaptionCompositionProps,
@@ -27,6 +27,26 @@ const DEFAULT_PROPS: PersianCaptionCompositionProps = {
   combineWithinMs: 950,
 };
 
+const calculateDynamicMetadata: CalculateMetadataFunction<PersianCaptionCompositionProps> = ({
+  props,
+}) => {
+  const fps = Math.max(24, Math.min(60, Number(props.fps) || 30));
+  if (props.durationInFrames && props.durationInFrames > 0) {
+    return {
+      fps,
+      durationInFrames: Math.round(props.durationInFrames),
+    };
+  }
+  const maxEndMs = (props.captions || []).reduce(
+    (max, item) => Math.max(max, Number(item.endMs) || 0),
+    3000
+  );
+  return {
+    fps,
+    durationInFrames: Math.max(fps * 2, Math.ceil(((maxEndMs + 500) / 1000) * fps)),
+  };
+};
+
 export const RemotionRoot: React.FC = () => {
   return (
     <>
@@ -38,6 +58,7 @@ export const RemotionRoot: React.FC = () => {
         width={1080}
         height={1920}
         defaultProps={DEFAULT_PROPS}
+        calculateMetadata={calculateDynamicMetadata}
       />
       <Composition
         id="PersianSquare"
@@ -47,6 +68,7 @@ export const RemotionRoot: React.FC = () => {
         width={1080}
         height={1080}
         defaultProps={DEFAULT_PROPS}
+        calculateMetadata={calculateDynamicMetadata}
       />
       <Composition
         id="PersianWide"
@@ -56,6 +78,7 @@ export const RemotionRoot: React.FC = () => {
         width={1920}
         height={1080}
         defaultProps={DEFAULT_PROPS}
+        calculateMetadata={calculateDynamicMetadata}
       />
     </>
   );

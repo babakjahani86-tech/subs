@@ -396,27 +396,26 @@ export const PersianCaptionOverlay: React.FC<Props> = ({ captions }) => {
  */
 export function generateSetupScript(config: PipelineConfig): string {
   return `# PowerShell Setup for ASUS ROG Strix G16 (${config.gpuModel === 'rtx4050-6gb' ? 'G614JU RTX 4050 6GB' : 'G614JV RTX 4060 8GB'})
-# Prerequisites: NVIDIA Driver (latest), CUDA Toolkit 12.8, FFmpeg (NVENC), Node.js 22 LTS, uv
+# Prerequisites: NVIDIA Driver (latest), CUDA Toolkit 12.8, FFmpeg (NVENC + libass), Node.js 22 LTS, uv
 
-# 1. Create isolated Python ASR environment with uv
-mkdir asr-engine; cd asr-engine
-uv venv --python 3.12
+# 1. Create isolated Python 3.11 ASR environment with uv
+cd asr-engine
+uv venv --python 3.11
 .\\.venv\\Scripts\\Activate.ps1
 
-# 2. Install PyTorch CUDA 12.8 + faster-whisper + WhisperX + Hazm
+# 2. Install PyTorch CUDA 12.8 + ASR packages WITHOUT overwriting CUDA torch with CPU wheels
 uv pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
-uv pip install faster-whisper "whisperx[fast]" silero-vad hazm stable-ts
-${config.useVocalSeparation ? 'uv pip install "audio-separator[gpu]"' : '# Optional vocal separation skipped'}
+uv pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
+${config.useVocalSeparation ? 'uv pip install "audio-separator[gpu]" --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match' : '# Optional vocal separation skipped'}
 
-# 3. Verify GPU + NVENC encoder availability
-python -c "import torch; print('CUDA:', torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+# 3. Mandatory CUDA verification gate (must print True)
+.\\.venv\\Scripts\\python.exe -c "import torch; print(torch.__version__, 'CUDA:', torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else '')"
 ffmpeg -hide_banner -encoders | Select-String "nvenc"
 
-# 4. Initialize Remotion Motion Studio & install Official Agent Skills
+# 4. Install Remotion Motion Studio & Official Agent Skills at repo root
+cd ..\\motion-studio
+pnpm install
 cd ..
-pnpm create video@latest motion-studio -- --template tiktok
-cd motion-studio
-pnpm add @remotion/captions
 npx skills add remotion-dev/skills
 `;
 }

@@ -177,7 +177,7 @@ export function probeLocalEnvironment(repoRoot: string): LocalPreflightStatus {
     pythonBin,
     [
       '-c',
-      'import json, importlib; pkgs=["torch","faster_whisper","whisperx","hazm"]; ok={p: importlib.util.find_spec(p) is not None for p in pkgs}; cuda=False\nif ok["torch"]:\n import torch; cuda=bool(torch.cuda.is_available())\nprint(json.dumps({"ok": ok, "cuda": cuda}))',
+      'import json, importlib.util; core=["torch","faster_whisper","whisperx"]; ok={p: importlib.util.find_spec(p) is not None for p in core}; hazm=importlib.util.find_spec("hazm") is not None; cuda=False\nif ok["torch"]:\n import torch; cuda=bool(torch.cuda.is_available())\nprint(json.dumps({"ok": ok, "hazm": hazm, "cuda": cuda}))',
     ],
     { encoding: 'utf8', timeout: 4000 }
   );
@@ -185,6 +185,7 @@ export function probeLocalEnvironment(repoRoot: string): LocalPreflightStatus {
     try {
       const parsed = JSON.parse(pyProbe.stdout.trim()) as {
         ok: Record<string, boolean>;
+        hazm: boolean;
         cuda: boolean;
       };
       const missing = Object.entries(parsed.ok)
@@ -192,10 +193,11 @@ export function probeLocalEnvironment(repoRoot: string): LocalPreflightStatus {
         .map(([pkg]) => pkg);
       packagesReady = missing.length === 0;
       cudaReady = Boolean(parsed.cuda);
+      const normNote = parsed.hazm ? 'Hazm فعال' : 'نرمال‌ساز داخلی فعال';
       pyDetail = packagesReady
         ? cudaReady
-          ? 'همه پکیج‌های ASR و CUDA آماده اجرا هستند'
-          : 'پکیج‌های ASR نصب هستند (اجرا روی CPU)'
+          ? `ASR و CUDA آماده اجرا هستند (${normNote})`
+          : `پکیج‌های ASR نصب هستند اما PyTorch روی CPU است (${normNote})`
         : `پکیج‌های نصب‌نشده: ${missing.join(', ')}`;
     } catch {
       // keep default detail

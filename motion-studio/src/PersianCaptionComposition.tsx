@@ -31,6 +31,8 @@ export interface PersianCaptionCompositionProps {
   boxColor: string;
   activeScale: number;
   combineWithinMs: number;
+  durationInFrames?: number;
+  fps?: number;
 }
 
 const FONT_CSS = `

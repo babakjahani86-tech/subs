@@ -6,12 +6,27 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Isolated local GPU & Remotion runtimes
 asr-engine/.venv/
 asr-engine/__pycache__/
+asr-engine/.asr_tmp/
 motion-studio/node_modules/
-output/.jobs/
-output/*.mp4
+
+# Temporary media, render outputs, and generated captions
 input/*
 !input/.gitkeep
+output/*
 !output/.gitkeep
+motion-studio/public/captions.json
+motion-studio/public/*.captions.json
+motion-studio/public/props-*.json
+motion-studio/public/src-*
+motion-studio/public/.asr_tmp/
+motion-studio/public/*.mp4
+motion-studio/public/*.mov
+motion-studio/public/*.mkv
+motion-studio/public/*.webm
+
+# Browser verification artifacts
 .playwright-cli/

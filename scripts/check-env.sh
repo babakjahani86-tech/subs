@@ -48,15 +48,20 @@ else
   check_item "FFmpeg" 1 "ffmpeg not found on PATH"
 fi
 
-# 4. Python asr-engine
+# 4. Python asr-engine (core ASR + CUDA check; hazm optional)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 VENV_PY="$ROOT_DIR/asr-engine/.venv/bin/python"
 if [ -x "$VENV_PY" ]; then
-  py_detail=$("$VENV_PY" -c "import torch, faster_whisper, whisperx, hazm; print(f'CUDA={torch.cuda.is_available()}')" 2>/dev/null)
-  check_item "asr-engine (.venv)" $? "${py_detail:-Missing packages in venv}"
+  py_detail=$("$VENV_PY" -c "import importlib.util, sys, torch, faster_whisper, whisperx; hazm = importlib.util.find_spec('hazm') is not None; ok = torch.cuda.is_available(); print(f'torch={torch.__version__} CUDA={ok} hazm={hazm}'); sys.exit(0 if ok else 2)" 2>/dev/null)
+  py_rc=$?
+  if [ "$py_rc" -eq 2 ]; then
+    check_item "asr-engine (.venv + CUDA)" 1 "${py_detail} [CPU-only torch detected]"
+  else
+    check_item "asr-engine (.venv + CUDA)" "$py_rc" "${py_detail:-Missing core ASR packages in venv}"
+  fi
 else
-  check_item "asr-engine (.venv)" 1 "Create via: cd asr-engine && uv venv --python 3.12"
+  check_item "asr-engine (.venv + CUDA)" 1 "Create via: cd asr-engine && uv venv --python 3.11"
 fi
 
 # 5. Remotion motion-studio

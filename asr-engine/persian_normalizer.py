@@ -73,6 +73,10 @@ class PersianSubtitleNormalizer:
 
         if self._hazm_normalizer is not None:
             clean = self._hazm_normalizer.normalize(clean)
+        else:
+            # Zero-dependency fallback for Persian verb prefixes & plural suffixes when Hazm is not installed
+            clean = re.sub(r"\b(ن?می)\s+([\u0600-\u06FF]{2,})", rf"\1{ZWNJ}\2", clean)
+            clean = re.sub(r"([\u0600-\u06FF]{2,})\s+(ها(?:ی|یی|یم|یت|یش|یمان|یتان|یشان)?)\b", rf"\1{ZWNJ}\2", clean)
 
         for pattern, replacement in COMPOUND_FIXES:
             clean = pattern.sub(replacement, clean)
@@ -83,8 +87,8 @@ class PersianSubtitleNormalizer:
 
     def normalize_word_list(self, words: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """
-        Normalizes word-level tokens and merges split Persian prefix tokens
-        like ('می', 'تونید') -> 'می‌تونید' while locking original startMs/endMs.
+        Normalizes word-level tokens and merges split Persian prefix/suffix tokens
+        like ('می', 'تونید') -> 'می‌تونید' or ('فایل', 'ها') -> 'فایل‌ها' while locking original startMs/endMs.
         """
         merged: list[dict[str, Any]] = []
         i = 0
@@ -99,11 +103,17 @@ class PersianSubtitleNormalizer:
                 nxt = words[i + 1]
                 nxt_text = str(nxt.get("text", "")).strip()
                 gap_ms = int(nxt.get("startMs", 0)) - int(cur.get("endMs", 0))
-                if (
+                is_prefix_pair = (
                     cur_text in ("می", "نمی")
                     and re.match(r"^[\u0600-\u06FF]{2,}", nxt_text)
                     and gap_ms < 220
-                ):
+                )
+                is_plural_pair = (
+                    re.match(r"^[\u0600-\u06FF]{2,}$", cur_text)
+                    and nxt_text in ("ها", "های", "هایی", "تر", "ترین")
+                    and gap_ms < 220
+                )
+                if is_prefix_pair or is_plural_pair:
                     combined = self.normalize_token(f"{cur_text}{ZWNJ}{nxt_text}")
                     merged.append(
                         {

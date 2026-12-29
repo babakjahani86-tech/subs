@@ -1,13 +1,12 @@
 [project]
 name = "kinetic-persian-asr-engine"
 version = "1.0.0"
-description = "100% Local Persian ASR, WhisperX Forced Alignment, Silero VAD, and Hazm Normalization pipeline tuned for ASUS ROG Strix G16 (G614JU - RTX 4050 6GB VRAM)."
+description = "100% Local Persian ASR, WhisperX Forced Alignment, Silero VAD, and ZWNJ Normalization pipeline tuned for ASUS ROG Strix G16 (G614JU - RTX 4050 6GB VRAM)."
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "faster-whisper>=1.1.0",
     "whisperx[fast]>=3.3.1",
     "silero-vad>=5.1.2",
-    "hazm>=0.10.0",
     "stable-ts>=2.18.0",
     "numba>=0.60.0",
     "numpy>=1.26.0,<2.1.0",
@@ -15,6 +14,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+hazm = [
+    "hazm>=0.10.0",
+]
 vocals = [
     "audio-separator[gpu]>=0.24.0",
 ]

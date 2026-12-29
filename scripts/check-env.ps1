@@ -33,13 +33,13 @@ $ffAss = (& ffmpeg -hide_banner -filters 2>$null | Select-String " subtitles ") 
 Check-Item "FFmpeg h264_nvenc" ($ffEnc -ne "") "NVIDIA 8th-gen NVENC hardware encoder"
 Check-Item "FFmpeg libass (subtitles)" ($ffAss -ne "") "HarfBuzz RTL Persian subtitle burning"
 
-# 5. Python & asr-engine venv
+# 5. Python & asr-engine venv (enforces CUDA torch + core ASR; hazm is optional)
 $venvPy = Join-Path $PSScriptRoot "..\asr-engine\.venv\Scripts\python.exe"
 if (Test-Path $venvPy) {
-  $pyCheck = & $venvPy -c "import torch, faster_whisper, whisperx, hazm; print(f'CUDA={torch.cuda.is_available()}')" 2>$null
-  Check-Item "asr-engine (.venv)" ($LASTEXITCODE -eq 0) ($pyCheck -join " ")
+  $pyCheck = & $venvPy -c "import importlib.util, sys, torch, faster_whisper, whisperx; hazm = importlib.util.find_spec('hazm') is not None; ok = torch.cuda.is_available(); print(f'torch={torch.__version__} CUDA={ok} hazm={hazm}'); sys.exit(0 if ok else 2)" 2>$null
+  Check-Item "asr-engine (.venv + CUDA)" ($LASTEXITCODE -eq 0) (($pyCheck -join " ") + $(if ($LASTEXITCODE -eq 2) { " [CPU-only torch detected!]" } else { "" }))
 } else {
-  Check-Item "asr-engine (.venv)" $false "Not initialized. Run .\scripts\setup-g614ju.ps1"
+  Check-Item "asr-engine (.venv + CUDA)" $false "Not initialized. Run .\scripts\setup-g614ju.ps1"
 }
 
 # 6. Node.js & motion-studio Remotion
@@ -48,6 +48,6 @@ Check-Item "Node.js" ($LASTEXITCODE -eq 0) "$nodeVer"
 $remotionBin = Join-Path $PSScriptRoot "..\motion-studio\node_modules\.bin\remotion.cmd"
 Check-Item "motion-studio (Remotion)" (Test-Path $remotionBin) "Isolated Remotion studio dependencies"
 
-# 7. Custom Agent Skills
+# 7. Custom Agent Skills (root .claude/skills/)
 $skillsOk = (Test-Path (Join-Path $PSScriptRoot "..\.claude\skills\persian-rtl-captions\SKILL.md"))
 Check-Item ".claude/skills" $skillsOk "persian-rtl-captions, vram-6gb-orchestrator, g614ju-render-profile"
