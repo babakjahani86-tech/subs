@@ -6,3 +6,12 @@ coverage/
 *.log
 .env*
 !.env.example
+asr-engine/.venv/
+asr-engine/__pycache__/
+motion-studio/node_modules/
+output/.jobs/
+output/*.mp4
+input/*
+!input/.gitkeep
+!output/.gitkeep
+.playwright-cli/

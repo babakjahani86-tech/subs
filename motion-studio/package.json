@@ -1,0 +1,24 @@
+{
+  "name": "kinetic-persian-motion-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated Remotion studio for Persian RTL kinetic captions tuned for ASUS ROG Strix G16 (G614JU: 16GB RAM concurrency=2 + RTX 4050 NVENC).",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:reel": "remotion render src/index.ts PersianReel ../output/reel.mp4 --concurrency=2",
+    "render:nvenc": "node render-nvenc.mjs",
+    "skills:add": "npx skills add remotion-dev/skills"
+  },
+  "dependencies": {
+    "@remotion/captions": "^4.0.280",
+    "@remotion/cli": "^4.0.280",
+    "@remotion/media-utils": "^4.0.280",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "remotion": "^4.0.280"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "typescript": "^5.8.0"
+  }
+}

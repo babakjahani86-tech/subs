@@ -6,9 +6,10 @@ import {
   Copy,
   Cpu,
   Download,
+  RefreshCw,
   Terminal,
 } from 'lucide-react';
-import type { PipelineConfig } from '../types/subtitle';
+import type { LocalPreflightStatus, PipelineConfig } from '../types/subtitle';
 import {
   analyzePipelineBudget,
   generateAgentSkills,
@@ -20,6 +21,9 @@ import {
 interface LocalPipelineViewProps {
   config: PipelineConfig;
   onChangeConfig: (patch: Partial<PipelineConfig>) => void;
+  preflight: LocalPreflightStatus | null;
+  onRefreshPreflight: () => void;
+  isLoadingPreflight: boolean;
 }
 
 type CodeTabId = 'pipeline' | 'remotion' | 'setup' | 'skills';
@@ -37,6 +41,9 @@ function downloadCode(filename: string, content: string) {
 export const LocalPipelineView: React.FC<LocalPipelineViewProps> = ({
   config,
   onChangeConfig,
+  preflight,
+  onRefreshPreflight,
+  isLoadingPreflight,
 }) => {
   const [codeTab, setCodeTab] = useState<CodeTabId>('pipeline');
   const [copied, setCopied] = useState(false);
@@ -119,6 +126,138 @@ export const LocalPipelineView: React.FC<LocalPipelineViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Live Host Hardware & Repository Structure Preflight */}
+      <section
+        aria-label="وضعیت واقعی سخت‌افزار و سرویس‌های لوکال مخزن"
+        className="rounded-xl border border-slate-800/90 bg-[#0F141E] p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-100">
+              تست زنده سخت‌افزار میزبان و ساختار مخزن (Preflight)
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              بررسی مستقیم از سرور Express روی سرویس‌های واقعی{' '}
+              <span dir="ltr" className="font-mono-tabular text-slate-300">
+                asr-engine/
+              </span>
+              ،{' '}
+              <span dir="ltr" className="font-mono-tabular text-slate-300">
+                motion-studio/
+              </span>
+              ،{' '}
+              <span dir="ltr" className="font-mono-tabular text-slate-300">
+                .claude/skills/
+              </span>{' '}
+              و{' '}
+              <span dir="ltr" className="font-mono-tabular text-slate-300">
+                FFmpeg
+              </span>
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={isLoadingPreflight}
+            onClick={onRefreshPreflight}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-[#151D2B] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${isLoadingPreflight ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            بررسی مجدد محیط
+          </button>
+        </div>
+
+        {preflight ? (
+          <div
+            data-testid="preflight-status-grid"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs"
+          >
+            <div className="rounded-lg border border-slate-800 bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-200">GPU &amp; CUDA</span>
+                <span className={preflight.gpu.available ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-semibold'}>
+                  {preflight.gpu.available ? 'متصل' : 'محیط بدون GPU'}
+                </span>
+              </div>
+              <p
+                dir={preflight.gpu.available ? 'ltr' : 'rtl'}
+                className={
+                  preflight.gpu.available
+                    ? 'font-mono-tabular text-right text-[11px] text-slate-400 truncate'
+                    : 'text-[11px] text-slate-400'
+                }
+              >
+                {preflight.gpu.name}
+                {preflight.cuda.available ? ` · CUDA ${preflight.cuda.version}` : ''}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-800 bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-200">FFmpeg (NVENC / libass)</span>
+                <span className={preflight.ffmpeg.available && preflight.ffmpeg.hasLibass ? 'text-emerald-400 font-semibold' : 'text-red-400 font-semibold'}>
+                  {preflight.ffmpeg.available ? (preflight.ffmpeg.hasNvenc ? 'NVENC + libass' : 'libass آماده') : 'نصب نیست'}
+                </span>
+              </div>
+              <p dir="ltr" className="font-mono-tabular text-right text-[11px] text-slate-400 truncate">
+                {preflight.ffmpeg.available ? `v${preflight.ffmpeg.version}` : 'ffmpeg not found'}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-800 bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-200">موتور پایتون asr-engine/</span>
+                <span className={preflight.asrEngine.packagesReady ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-semibold'}>
+                  {preflight.asrEngine.packagesReady ? 'آماده اجرا' : 'کد موجود · نیازمند venv'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">{preflight.asrEngine.detail}</p>
+            </div>
+
+            <div className="rounded-lg border border-slate-800 bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-200">سرویس motion-studio/</span>
+                <span className={preflight.motionStudio.remotionInstalled ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-semibold'}>
+                  {preflight.motionStudio.remotionInstalled ? 'Remotion نصب‌شده' : 'پیکربندی موجود'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                remotion.config.ts · پیشنهاد concurrency={preflight.motionStudio.recommendedConcurrency}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-800 bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-200">اسکیل‌های .claude/skills</span>
+                <span className={preflight.agentSkills.count >= 3 ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-semibold'}>
+                  {preflight.agentSkills.count} اسکیل فعال
+                </span>
+              </div>
+              <p dir="ltr" className="font-mono-tabular text-right text-[11px] leading-relaxed text-slate-400">
+                {preflight.agentSkills.names.join(' · ')}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-800 bg-[#0B0E14] p-3.5 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-200">سیستم میزبان و رم</span>
+                <span dir="ltr" className="font-mono-tabular text-slate-200 font-semibold">
+                  {preflight.systemRamGb} GB RAM
+                </span>
+              </div>
+              <p dir="ltr" className="font-mono-tabular text-right text-[11px] text-slate-400 truncate">
+                {preflight.platform} · scripts/check-env.ps1
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500">در حال خواندن وضعیت سخت‌افزار از سرور لوکال...</p>
+        )}
+      </section>
 
       {/* Top Grid: Hardware Controls + Real-Time Budget Diagnostics */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

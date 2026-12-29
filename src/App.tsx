@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import type {
   AppViewId,
+  LocalPreflightStatus,
   MotionStyleConfig,
   NormalizationReport,
   PipelineConfig,
@@ -76,12 +77,33 @@ export default function App() {
   );
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Async AI transcription / normalization states
+  // Async AI / local engine states
+  const [preflight, setPreflight] = useState<LocalPreflightStatus | null>(null);
+  const [isLoadingPreflight, setIsLoadingPreflight] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
   const [isProofreading, setIsProofreading] = useState(false);
   const [proofreadError, setProofreadError] = useState<string | null>(null);
   const [lastNormReport, setLastNormReport] = useState<NormalizationReport | null>(null);
+
+  const fetchPreflight = useCallback(async () => {
+    setIsLoadingPreflight(true);
+    try {
+      const res = await fetch('/api/system/preflight');
+      if (res.ok) {
+        const data = (await res.json()) as LocalPreflightStatus;
+        setPreflight(data);
+      }
+    } catch {
+      // ignore offline probe error
+    } finally {
+      setIsLoadingPreflight(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchPreflight();
+  }, [fetchPreflight]);
 
   // Persist project & pipeline config to localStorage
   useEffect(() => {
@@ -337,14 +359,27 @@ export default function App() {
       const extracted = await extractAudio16kWavFromFile(videoFile);
       setWaveform(extracted.waveform);
 
-      const res = await fetch('/api/transcribe', {
+      // Prefer 100% local Python asr-engine (faster-whisper + WhisperX) whenever installed on host
+      const useLocalEngine = Boolean(preflight?.asrEngine.packagesReady);
+      const endpoint = useLocalEngine ? '/api/local/transcribe' : '/api/transcribe';
+      const payload = useLocalEngine
+        ? {
+            audioBase64: extracted.wavBase64,
+            fileExtension: 'wav',
+            model: pipelineConfig.whisperModel === 'large-v3-turbo-int8' ? 'large-v3-turbo' : 'large-v3',
+            computeType: pipelineConfig.whisperModel === 'large-v3-fp16' ? 'float16' : 'int8_float16',
+            separateVocals: pipelineConfig.useVocalSeparation,
+          }
+        : {
+            audioBase64: extracted.wavBase64,
+            mimeType: 'audio/wav',
+            durationMs: extracted.durationMs,
+          };
+
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          audioBase64: extracted.wavBase64,
-          mimeType: 'audio/wav',
-          durationMs: extracted.durationMs,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = (await res.json()) as { words?: WordToken[]; error?: string };
@@ -369,7 +404,7 @@ export default function App() {
     } finally {
       setIsExtracting(false);
     }
-  }, [videoFile]);
+  }, [pipelineConfig.useVocalSeparation, pipelineConfig.whisperModel, preflight?.asrEngine.packagesReady, videoFile]);
 
   const handleImportCaptionsFile = useCallback(async (file: File) => {
     setExtractError(null);
@@ -557,6 +592,9 @@ export default function App() {
           onChangeConfig={(patch) =>
             setPipelineConfig((prev) => ({ ...prev, ...patch }))
           }
+          preflight={preflight}
+          onRefreshPreflight={fetchPreflight}
+          isLoadingPreflight={isLoadingPreflight}
         />
       )}
 
@@ -572,7 +610,10 @@ export default function App() {
         pages={pages}
         style={project.style}
         videoEl={videoRef.current}
+        videoFile={videoFile}
         hasVideo={Boolean(videoUrl)}
+        preflight={preflight}
+        remotionConcurrency={pipelineConfig.remotionConcurrency}
       />
     </div>
   );

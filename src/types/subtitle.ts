@@ -123,3 +123,53 @@ export interface RoadmapStep {
   description: string;
   deliverables: string[];
 }
+
+export interface LocalPreflightStatus {
+  platform: string;
+  systemRamGb: number;
+  gpu: {
+    available: boolean;
+    name: string;
+    vramMb: number;
+    driverVersion: string;
+  };
+  cuda: {
+    available: boolean;
+    version: string;
+  };
+  ffmpeg: {
+    available: boolean;
+    version: string;
+    hasNvenc: boolean;
+    hasLibass: boolean;
+  };
+  asrEngine: {
+    scriptPresent: boolean;
+    pythonBin: string;
+    venvPresent: boolean;
+    packagesReady: boolean;
+    cudaReady: boolean;
+    detail: string;
+  };
+  motionStudio: {
+    configPresent: boolean;
+    remotionInstalled: boolean;
+    recommendedConcurrency: number;
+  };
+  agentSkills: {
+    count: number;
+    names: string[];
+  };
+  cloudFallbackConfigured: boolean;
+}
+
+export interface ServerRenderResult {
+  jobId: string;
+  engine: 'ffmpeg-libass' | 'remotion-nvenc';
+  encoderUsed: string;
+  downloadUrl: string;
+  outputFilePath: string;
+  sizeBytes: number;
+  durationMs: number;
+}
+
