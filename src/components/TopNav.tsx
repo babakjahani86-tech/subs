@@ -1,111 +1,147 @@
-import React from 'react';
-import { Download } from 'lucide-react';
-import type { AppViewId } from '../types/subtitle';
+import React, { useRef, useState } from 'react';
+import { Download, Film, Settings } from 'lucide-react';
+import type { LocalPreflightStatus, PipelineConfig } from '../types/subtitle';
+import { SystemStatusPopover } from './SystemStatusPopover';
+
+export type StudioStepId = 'video' | 'transcript' | 'style';
 
 interface TopNavProps {
-  activeView: AppViewId;
-  onSelectView: (view: AppViewId) => void;
+  activeStep: StudioStepId;
+  onSelectStep: (step: StudioStepId) => void;
+  fileName: string;
+  onPickVideo: () => void;
+  preflight: LocalPreflightStatus | null;
+  isLoadingPreflight: boolean;
+  onRefreshPreflight: () => void;
+  pipelineConfig: PipelineConfig;
+  isBusy: boolean;
+  busyLabel?: string;
+  onOpenSettings: () => void;
   onOpenExport: () => void;
 }
 
-const NAV_ITEMS: Array<{ id: AppViewId; label: string }> = [
-  { id: 'studio', label: 'استودیو زیرنویس' },
-  { id: 'pipeline', label: 'پایپ‌لاین لوکال' },
-  { id: 'roadmap', label: 'نقشه راه و ریپوها' },
+const STEPS: Array<{ id: StudioStepId; label: string }> = [
+  { id: 'video', label: 'ویدیو' },
+  { id: 'transcript', label: 'بازبینی متن' },
+  { id: 'style', label: 'استایل' },
 ];
 
 export const TopNav: React.FC<TopNavProps> = ({
-  activeView,
-  onSelectView,
+  activeStep,
+  onSelectStep,
+  fileName,
+  onPickVideo,
+  preflight,
+  isLoadingPreflight,
+  onRefreshPreflight,
+  pipelineConfig,
+  isBusy,
+  busyLabel,
+  onOpenSettings,
   onOpenExport,
 }) => {
-  return (
-    <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0B0E14]/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6">
-        {/* Zone 1: Single-line brand wordmark */}
-        <a
-          href="#studio"
-          onClick={(e) => {
-            e.preventDefault();
-            onSelectView('studio');
-          }}
-          className="whitespace-nowrap shrink-0 text-base font-extrabold tracking-tight text-slate-50 transition-colors hover:text-amber-400"
-        >
-          کینتیک استودیو
-        </a>
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const statusTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-        {/* Zone 2: Clean single-line text navigation links (Desktop) */}
-        <nav
-          aria-label="ناوبری اصلی"
-          className="hidden md:flex items-center gap-7"
+  const statusText = isBusy
+    ? busyLabel || 'در حال پردازش'
+    : preflight?.ffmpeg.available || preflight?.asrEngine.packagesReady
+    ? 'آماده'
+    : 'آماده';
+
+  return (
+    <header className="relative z-40 shrink-0">
+      <div className="liquid-glass mx-auto flex h-[52px] w-full items-center justify-between gap-2 sm:gap-4 rounded-[20px] px-2.5 sm:px-4">
+        {/* Right Zone (RTL): Minimal Brand Mark + Current Video File (click to swap) */}
+        <button
+          type="button"
+          onClick={onPickVideo}
+          title="کلیک برای انتخاب یا تعویض ویدیو"
+          className="group flex min-w-0 items-center gap-2 rounded-full py-1 sm:pl-2.5 sm:pr-1 text-right transition-colors hover:bg-white/[0.06]"
         >
-          {NAV_ITEMS.map((item) => {
-            const isActive = activeView === item.id;
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.1] text-[#F5F5F7] shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]">
+            <Film className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+          <span className="hidden sm:inline truncate max-w-[160px] md:max-w-[220px] text-[13px] font-medium text-[#F5F5F7] whitespace-nowrap">
+            {fileName}
+          </span>
+        </button>
+
+        {/* Center Zone: Apple 3-Step Segmented Pill */}
+        <nav
+          aria-label="مراحل کار استودیو"
+          className="flex items-center rounded-full bg-white/[0.05] p-0.5 sm:p-1 border border-white/[0.08]"
+        >
+          {STEPS.map((step) => {
+            const isActive = activeStep === step.id;
             return (
               <button
-                key={item.id}
+                key={step.id}
                 type="button"
-                onClick={() => onSelectView(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`relative h-14 whitespace-nowrap shrink-0 px-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 ${
+                aria-current={isActive ? 'step' : undefined}
+                onClick={() => onSelectStep(step.id)}
+                className={`whitespace-nowrap shrink-0 rounded-full px-2.5 sm:px-4 py-1 text-[11px] sm:text-[12px] font-medium transition-all duration-200 ${
                   isActive
-                    ? 'text-slate-50'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'liquid-pill-active text-[#F5F5F7]'
+                    : 'text-[rgba(235,235,245,0.58)] hover:text-[#F5F5F7]'
                 }`}
               >
-                {item.label}
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-0.5 bg-amber-400"
-                  />
-                )}
+                {step.label}
               </button>
             );
           })}
         </nav>
 
-        {/* Zone 3: Single primary action */}
-        <div className="shrink-0">
+        {/* Left Zone (RTL): Minimal System Status Pill + Settings Gear + Primary Accent Export */}
+        <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <button
+            ref={statusTriggerRef}
+            type="button"
+            onClick={() => setPopoverOpen((prev) => !prev)}
+            aria-expanded={popoverOpen}
+            aria-label="وضعیت موتور محلی و حافظه"
+            data-testid="system-status-pill"
+            className="hidden sm:inline-flex h-8 items-center gap-2 whitespace-nowrap shrink-0 rounded-full border border-white/[0.1] bg-white/[0.05] px-3 text-[12px] font-normal text-[rgba(235,235,245,0.8)] transition-colors hover:bg-white/[0.1]"
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                isBusy ? 'bg-[#0A84FF]' : 'bg-[#30D158]'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="tabular-nums-fa">{statusText}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="تنظیمات پیشرفته"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-[rgba(235,235,245,0.68)] transition-colors hover:bg-white/[0.1] hover:text-[#F5F5F7]"
+          >
+            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
           <button
             type="button"
             onClick={onOpenExport}
-            className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-lg bg-amber-400 px-3.5 sm:px-4 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14]"
+            className="liquid-accent-btn inline-flex h-8 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full px-3 sm:px-4 text-[11px] sm:text-[12px] font-medium text-white transition-all active:scale-[0.98]"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            خروجی ویدیو
+            <span>خروجی</span>
           </button>
+
+          <SystemStatusPopover
+            open={popoverOpen}
+            onClose={() => setPopoverOpen(false)}
+            triggerRef={statusTriggerRef}
+            preflight={preflight}
+            isLoadingPreflight={isLoadingPreflight}
+            onRefreshPreflight={onRefreshPreflight}
+            pipelineConfig={pipelineConfig}
+            onOpenSettings={onOpenSettings}
+          />
         </div>
       </div>
-
-      {/* Compact mobile navigation row (keeps total sticky height 96px <= 11.4% of 844px) */}
-      <nav
-        aria-label="ناوبری موبایل"
-        className="flex md:hidden items-center justify-around border-t border-slate-800/80 px-2"
-      >
-        {NAV_ITEMS.map((item) => {
-          const isActive = activeView === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelectView(item.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`relative h-10 whitespace-nowrap shrink-0 px-2 text-xs font-semibold transition-colors ${
-                isActive ? 'text-amber-300' : 'text-slate-400'
-              }`}
-            >
-              {item.label}
-              {isActive && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-1 bottom-0 h-0.5 bg-amber-400"
-                />
-              )}
-            </button>
-          );
-        })}
-      </nav>
     </header>
   );
 };

@@ -59,7 +59,7 @@ function drawDemoStudioBackdrop(
   const cx = width * (0.5 + Math.cos(phase) * 0.08);
   const cy = height * (0.34 + Math.sin(phase) * 0.04);
   const radial = ctx.createRadialGradient(cx, cy, 10, cx, cy, width * 0.72);
-  radial.addColorStop(0, 'rgba(245, 158, 11, 0.13)');
+  radial.addColorStop(0, 'rgba(10, 132, 255, 0.15)');
   radial.addColorStop(0.55, 'rgba(30, 41, 59, 0.18)');
   radial.addColorStop(1, 'rgba(9, 12, 18, 0)');
   ctx.fillStyle = radial;

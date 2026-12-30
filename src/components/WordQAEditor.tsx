@@ -1,22 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Loader2,
-  Plus,
-  Search,
-  Sparkles,
-  Star,
-  Trash2,
-  Wand2,
-} from 'lucide-react';
+import { Loader2, RefreshCw, Wand2 } from 'lucide-react';
 import type {
   CaptionPage,
   NormalizationReport,
   QualityIssue,
   WordToken,
 } from '../types/subtitle';
-import { formatTimecode } from '../utils/captionChunker';
 
 interface WordQAEditorProps {
   words: WordToken[];
@@ -25,12 +14,11 @@ interface WordQAEditorProps {
   currentTimeMs: number;
   onSeek: (ms: number) => void;
   onUpdateWord: (id: string, patch: Partial<WordToken>) => void;
-  onDeleteWord: (id: string) => void;
-  onAddWordAfter: (id: string) => void;
   onRunLocalNormalize: () => NormalizationReport;
-  onRunAiProofread: () => Promise<void>;
-  isProofreading: boolean;
-  proofreadError: string | null;
+  onRunRealign: () => Promise<void>;
+  isRealigning: boolean;
+  hasManualEdits: boolean;
+  realignError: string | null;
   lastReport: NormalizationReport | null;
 }
 
@@ -41,315 +29,175 @@ export const WordQAEditor: React.FC<WordQAEditorProps> = ({
   currentTimeMs,
   onSeek,
   onUpdateWord,
-  onDeleteWord,
-  onAddWordAfter,
   onRunLocalNormalize,
-  onRunAiProofread,
-  isProofreading,
-  proofreadError,
+  onRunRealign,
+  isRealigning,
+  hasManualEdits,
+  realignError,
   lastReport,
 }) => {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
-  const [filterMode, setFilterMode] = useState<'all' | 'issues' | 'highlights'>('all');
+  const [editingWordId, setEditingWordId] = useState<string | null>(null);
+  const [draftText, setDraftText] = useState('');
 
-  const issueWordIds = useMemo(
-    () => new Set(issues.map((i) => i.wordId).filter(Boolean)),
-    [issues]
-  );
-
-  const filteredWords = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return words.filter((w) => {
-      if (filterMode === 'issues' && !issueWordIds.has(w.id)) return false;
-      if (filterMode === 'highlights' && !w.highlight) return false;
-      if (q && !w.text.toLowerCase().includes(q)) return false;
-      return true;
+  const issueWordIds = useMemo(() => {
+    const set = new Set<string>();
+    issues.forEach((iss) => {
+      if (iss.wordId) set.add(iss.wordId);
     });
-  }, [filterMode, issueWordIds, searchQuery, words]);
+    return set;
+  }, [issues]);
 
-  const selectedWord = useMemo(
-    () => words.find((w) => w.id === selectedWordId) ?? null,
-    [selectedWordId, words]
-  );
+  const startInlineEdit = (word: WordToken) => {
+    setEditingWordId(word.id);
+    setDraftText(word.text);
+  };
+
+  const commitInlineEdit = (word: WordToken) => {
+    const trimmed = draftText.trim();
+    if (trimmed && trimmed !== word.text) {
+      onUpdateWord(word.id, { text: trimmed });
+    }
+    setEditingWordId(null);
+  };
 
   return (
-    <section
-      aria-label="دروازه کنترل کیفیت و ویرایش کلمات فارسی"
-      className="flex flex-col bg-[#0F141E] lg:max-h-[650px]"
+    <aside
+      aria-label="بازبینی متن فارسی"
+      data-testid="transcript-qa-panel"
+      className="liquid-glass flex h-full flex-col overflow-hidden rounded-[24px]"
     >
-      {/* Header */}
-      <div className="border-b border-slate-800/80 px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-slate-100">
-            دروازه کنترل کیفیت فارسی (QA Gate)
-          </h2>
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="font-mono-tabular">{words.length} کلمه</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono-tabular">{pages.length} صفحه</span>
-          </div>
-        </div>
-
-        {/* One-click normalization actions */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onRunLocalNormalize}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-400/50 bg-amber-400/12 px-3 py-2 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-400/20"
-          >
-            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-            تصحیح خودکار فارسی (Hazm)
-          </button>
-
-          <button
-            type="button"
-            disabled={isProofreading || words.length === 0}
-            onClick={onRunAiProofread}
-            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-[#151D2B] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 disabled:opacity-50"
-          >
-            {isProofreading ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                در حال بازبینی...
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                بازبینی املایی هوشمند
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* QA summary status line (clean unboxed text with icon + label) */}
-        <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
-          {issues.length === 0 ? (
-            <span className="inline-flex items-center gap-1.5 text-emerald-400">
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              متن، نیم‌فاصله‌ها و تایمینگ‌ها کاملاً سالم است
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-amber-300">
-              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-              {issues.length} مورد نیازمند بررسی فارسی یا تایمینگ
-            </span>
-          )}
-        </div>
-
-        {lastReport && (
-          <p className="mt-1.5 text-[11px] text-emerald-300/90">
-            اصلاح انجام شد: {lastReport.wordsChanged} کلمه به‌روزرسانی · {lastReport.arabicCharsFixed}{' '}
-            حرف عربی و {lastReport.zwnjFixed} نیم‌فاصله اصلاح شد.
-          </p>
-        )}
-
-        {proofreadError && (
-          <p
-            role="alert"
-            className="mt-2 rounded-md border border-red-500/30 bg-red-950/40 px-2.5 py-1.5 text-[11px] text-red-200"
-          >
-            {proofreadError}
-          </p>
-        )}
-
-        {/* Search & Filter Segmented Bar */}
-        <div className="mt-3 flex items-center gap-2">
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="جستجو در کلمات..."
-              aria-label="جستجو در کلمات زیرنویس"
-              className="w-full rounded-lg border border-slate-800 bg-[#0B0E14] py-1.5 pr-8 pl-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/60 focus:outline-none"
-            />
-          </div>
-
-          <div
-            role="group"
-            aria-label="فیلتر کلمات"
-            className="inline-flex rounded-lg border border-slate-800 bg-[#0B0E14] p-0.5 text-[11px]"
-          >
-            {(
-              [
-                { id: 'all', label: 'همه' },
-                { id: 'issues', label: `هشدار (${issueWordIds.size})` },
-                { id: 'highlights', label: 'کلیدی' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilterMode(tab.id)}
-                className={`whitespace-nowrap rounded-md px-2 py-1 font-medium transition-colors ${
-                  filterMode === tab.id
-                    ? 'bg-slate-700/80 text-slate-50'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+      {/* Minimal Header */}
+      <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+        <h2 className="text-[14px] font-medium text-[#F5F5F7]">بازبینی متن</h2>
+        <div className="flex items-center gap-1.5 text-[11px] text-[rgba(235,235,245,0.48)] tabular-nums-fa">
+          <span>{words.length} کلمه</span>
+          <span aria-hidden="true">·</span>
+          <span>{pages.length} بسته</span>
         </div>
       </div>
 
-      {/* Selected Word Precision Timing Bar */}
-      {selectedWord && (
-        <div className="border-b border-slate-800/80 bg-[#131A26] px-4 py-2.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-200">
-              تنظیم دقیق کلمه: <span className="text-amber-300">{selectedWord.text}</span>
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onAddWordAfter(selectedWord.id)}
-                aria-label={`افزودن کلمه جدید بعد از ${selectedWord.text}`}
-                className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
-              >
-                <Plus className="h-3 w-3" aria-hidden="true" />
-                کلمه بعدی
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onDeleteWord(selectedWord.id);
-                  setSelectedWordId(null);
-                }}
-                aria-label={`حذف کلمه ${selectedWord.text}`}
-                className="inline-flex items-center gap-1 rounded border border-red-900/60 px-2 py-1 text-[11px] text-red-300 hover:bg-red-950/60"
-              >
-                <Trash2 className="h-3 w-3" aria-hidden="true" />
-                حذف
-              </button>
-            </div>
-          </div>
+      {/* Natural Flowing Transcript (Apple Podcasts + Descript style — zero backdrop-filter on items) */}
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5">
+        <p className="px-1 text-[11px] text-[rgba(235,235,245,0.42)]">
+          کلیک برای پرش به لحظه ویدیو · دابل‌کلیک برای ویرایش درجا
+        </p>
 
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <label className="flex items-center justify-between rounded border border-slate-800 bg-[#0B0E14] px-2 py-1 text-[11px] text-slate-400">
-              <span>شروع (ms)</span>
-              <input
-                type="number"
-                dir="ltr"
-                step={20}
-                value={selectedWord.startMs}
-                onChange={(e) => {
-                  const nextStart = Math.max(0, Number(e.target.value));
-                  onUpdateWord(selectedWord.id, {
-                    startMs: nextStart,
-                    endMs: Math.max(nextStart + 60, selectedWord.endMs),
-                  });
-                }}
-                className="font-mono-tabular w-20 bg-transparent text-left text-slate-100 focus:outline-none"
-              />
-            </label>
+        {pages.map((page) => {
+          const isPageActive =
+            currentTimeMs >= page.startMs && currentTimeMs <= page.endMs + 90;
 
-            <label className="flex items-center justify-between rounded border border-slate-800 bg-[#0B0E14] px-2 py-1 text-[11px] text-slate-400">
-              <span>پایان (ms)</span>
-              <input
-                type="number"
-                dir="ltr"
-                step={20}
-                value={selectedWord.endMs}
-                onChange={(e) => {
-                  const nextEnd = Math.max(selectedWord.startMs + 60, Number(e.target.value));
-                  onUpdateWord(selectedWord.id, { endMs: nextEnd });
-                }}
-                className="font-mono-tabular w-20 bg-transparent text-left text-slate-100 focus:outline-none"
-              />
-            </label>
-          </div>
-        </div>
-      )}
-
-      {/* Scrollable Compact Word Rows */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-800/60">
-        {filteredWords.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-500">
-            کلمه‌ای با این فیلتر یافت نشد.
-          </div>
-        ) : (
-          filteredWords.map((word) => {
-            const isSpeaking =
-              currentTimeMs >= word.startMs && currentTimeMs <= word.endMs + 40;
-            const hasIssue = issueWordIds.has(word.id);
-            const isSelected = selectedWordId === word.id;
-
-            return (
+          return (
+            <div
+              key={page.id}
+              className={`rounded-[16px] px-3.5 py-2.5 transition-colors duration-150 ${
+                isPageActive
+                  ? 'bg-white/[0.07]'
+                  : 'bg-transparent hover:bg-white/[0.035]'
+              }`}
+            >
               <div
-                key={word.id}
-                onClick={() => {
-                  setSelectedWordId(word.id);
-                  onSeek(word.startMs + 10);
-                }}
-                className={`flex items-center gap-2 px-3 py-2 transition-colors cursor-pointer ${
-                  isSpeaking
-                    ? 'bg-amber-400/12'
-                    : isSelected
-                    ? 'bg-slate-800/70'
-                    : 'hover:bg-slate-800/40'
-                }`}
+                dir="rtl"
+                className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[15px] leading-[1.85]"
+                style={{ unicodeBidi: 'plaintext' }}
               >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onUpdateWord(word.id, { highlight: !word.highlight });
-                  }}
-                  aria-label={`تاکید روی کلمه ${word.text}`}
-                  aria-pressed={Boolean(word.highlight)}
-                  className={`shrink-0 rounded p-1 transition-colors ${
-                    word.highlight
-                      ? 'text-amber-400'
-                      : 'text-slate-600 hover:text-slate-300'
-                  }`}
-                >
-                  <Star
-                    className="h-3.5 w-3.5"
-                    fill={word.highlight ? 'currentColor' : 'none'}
-                    aria-hidden="true"
-                  />
-                </button>
+                {page.words.map((word) => {
+                  const isActiveWord =
+                    currentTimeMs >= word.startMs && currentTimeMs <= word.endMs + 60;
+                  const needsFix = issueWordIds.has(word.id);
+                  const isEditing = editingWordId === word.id;
 
-                <input
-                  type="text"
-                  value={word.text}
-                  aria-label={`ویرایش متن کلمه در ${formatTimecode(word.startMs)}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedWordId(word.id);
-                  }}
-                  onChange={(e) => onUpdateWord(word.id, { text: e.target.value })}
-                  style={{ unicodeBidi: 'plaintext' }}
-                  className={`min-w-0 flex-1 rounded bg-transparent px-1.5 py-0.5 text-right text-sm font-medium focus:bg-[#0B0E14] focus:outline-none focus:ring-1 focus:ring-amber-400/60 ${
-                    isSpeaking ? 'text-amber-200 font-bold' : 'text-slate-100'
-                  }`}
-                />
+                  if (isEditing) {
+                    return (
+                      <input
+                        key={word.id}
+                        type="text"
+                        autoFocus
+                        value={draftText}
+                        aria-label={`ویرایش کلمه ${word.text}`}
+                        onChange={(e) => setDraftText(e.target.value)}
+                        onBlur={() => commitInlineEdit(word)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') commitInlineEdit(word);
+                          if (e.key === 'Escape') setEditingWordId(null);
+                        }}
+                        className="w-28 rounded-lg border border-[#0A84FF]/70 bg-[#0A84FF]/15 px-2 py-0.5 text-right text-[15px] text-white outline-none"
+                      />
+                    );
+                  }
 
-                {hasIssue && (
-                  <AlertTriangle
-                    className="h-3.5 w-3.5 shrink-0 text-amber-400"
-                    aria-label="نیازمند بازبینی"
-                  />
-                )}
-
-                <span
-                  dir="ltr"
-                  className="font-mono-tabular shrink-0 text-[11px] text-slate-500"
-                >
-                  {formatTimecode(word.startMs)}
-                </span>
+                  return (
+                    <button
+                      key={word.id}
+                      type="button"
+                      onClick={() => onSeek(word.startMs + 20)}
+                      onDoubleClick={() => startInlineEdit(word)}
+                      title={
+                        needsFix
+                          ? 'پیشنهاد اصلاح نیم‌فاصله یا حروف فارسی (دابل‌کلیک برای ویرایش)'
+                          : 'کلیک: پرش زمان · دابل‌کلیک: ویرایش درجا'
+                      }
+                      className={`inline-block rounded-lg px-1.5 py-0.5 transition-colors duration-150 ${
+                        isActiveWord
+                          ? 'bg-[#0A84FF]/28 text-white font-medium'
+                          : 'text-[rgba(245,245,247,0.82)] hover:bg-white/[0.08] hover:text-white'
+                      } ${
+                        needsFix
+                          ? 'underline decoration-[#FF9F0A]/75 decoration-dotted underline-offset-[5px]'
+                          : ''
+                      }`}
+                      style={{ unicodeBidi: 'isolate' }}
+                    >
+                      {word.text}
+                    </button>
+                  );
+                })}
               </div>
-            );
-          })
+            </div>
+          );
+        })}
+
+        {lastReport && lastReport.wordsChanged > 0 && (
+          <p className="px-2 pt-1 text-[11px] text-[#30D158]/90">
+            {lastReport.wordsChanged} واژه فارسی و نیم‌فاصله با موفقیت اصلاح شد.
+          </p>
+        )}
+
+        {realignError && (
+          <p role="alert" className="px-2 pt-1 text-[11px] text-[#FF6961]">
+            {realignError}
+          </p>
         )}
       </div>
-    </section>
+
+      {/* Minimal Glass Footer — Strictly 2 Buttons */}
+      <div className="grid grid-cols-2 gap-2 border-t border-white/[0.08] px-4 py-3.5">
+        <button
+          type="button"
+          onClick={onRunLocalNormalize}
+          className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.06] px-3 text-[12px] font-medium text-[#F5F5F7] transition-colors hover:bg-white/[0.12]"
+        >
+          <Wand2 className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+          اصلاح نیم‌فاصله
+        </button>
+
+        <button
+          type="button"
+          disabled={!hasManualEdits || isRealigning}
+          onClick={onRunRealign}
+          className={`inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[12px] font-medium transition-all ${
+            hasManualEdits
+              ? 'border border-[#0A84FF]/50 bg-[#0A84FF]/22 text-white hover:bg-[#0A84FF]/32'
+              : 'border border-white/[0.06] bg-white/[0.03] text-[rgba(235,235,245,0.34)] cursor-not-allowed'
+          }`}
+        >
+          {isRealigning ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          هم‌ترازی مجدد
+        </button>
+      </div>
+    </aside>
   );
 };

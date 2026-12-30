@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
 import type {
-  AppViewId,
   LocalPreflightStatus,
   MotionStyleConfig,
   NormalizationReport,
@@ -21,18 +19,13 @@ import {
   chunkWordsIntoPages,
   parseSRTToWords,
 } from './utils/captionChunker';
-import {
-  extractAudio16kWavFromFile,
-  synthesizeDemoWaveform,
-} from './utils/audioExtractor';
-import { TopNav } from './components/TopNav';
+import { extractAudio16kWavFromFile } from './utils/audioExtractor';
+import { TopNav, type StudioStepId } from './components/TopNav';
 import { VideoStage } from './components/VideoStage';
 import { StyleInspector } from './components/StyleInspector';
 import { WordQAEditor } from './components/WordQAEditor';
-import { TimelineTrack } from './components/TimelineTrack';
 import { ExportModal } from './components/ExportModal';
-import { LocalPipelineView } from './components/LocalPipelineView';
-import { RoadmapReposView } from './components/RoadmapReposView';
+import { SettingsSheet } from './components/SettingsSheet';
 
 const STORAGE_PROJECT_KEY = 'kinetic_persian_studio_project_v1';
 const STORAGE_PIPELINE_KEY = 'kinetic_persian_studio_pipeline_v1';
@@ -62,28 +55,30 @@ function loadInitialPipeline(): PipelineConfig {
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState<AppViewId>('studio');
+  const [activeStep, setActiveStep] = useState<StudioStepId>('transcript');
+  const [showEmptyDropCard, setShowEmptyDropCard] = useState(false);
   const [project, setProject] = useState<ProjectState>(loadInitialProject);
   const [pipelineConfig, setPipelineConfig] = useState<PipelineConfig>(loadInitialPipeline);
   const [exportOpen, setExportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [isExportRendering, setIsExportRendering] = useState(false);
 
   // Playback & media state
   const [currentTimeMs, setCurrentTimeMs] = useState<number>(380);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [waveform, setWaveform] = useState<number[]>(() =>
-    synthesizeDemoWaveform(DEMO_PROJECT.words, DEMO_PROJECT.durationMs, 96)
-  );
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const filePickerRef = useRef<HTMLInputElement | null>(null);
 
-  // Async AI / local engine states
+  // Async local engine & QA states
   const [preflight, setPreflight] = useState<LocalPreflightStatus | null>(null);
   const [isLoadingPreflight, setIsLoadingPreflight] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
-  const [isProofreading, setIsProofreading] = useState(false);
-  const [proofreadError, setProofreadError] = useState<string | null>(null);
+  const [isRealigning, setIsRealigning] = useState(false);
+  const [hasManualEdits, setHasManualEdits] = useState(false);
+  const [realignError, setRealignError] = useState<string | null>(null);
   const [lastNormReport, setLastNormReport] = useState<NormalizationReport | null>(null);
 
   const fetchPreflight = useCallback(async () => {
@@ -105,7 +100,6 @@ export default function App() {
     fetchPreflight();
   }, [fetchPreflight]);
 
-  // Persist project & pipeline config to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_PROJECT_KEY, JSON.stringify(project));
@@ -122,14 +116,12 @@ export default function App() {
     }
   }, [pipelineConfig]);
 
-  // Clean up object URL on unmount/change
   useEffect(() => {
     return () => {
       if (videoUrl) URL.revokeObjectURL(videoUrl);
     };
   }, [videoUrl]);
 
-  // Derived kinetic caption pages & QA issues
   const pages = useMemo(
     () =>
       chunkWordsIntoPages(project.words, {
@@ -150,10 +142,9 @@ export default function App() {
     [pages, project.style.maxCharsPerPage, project.words]
   );
 
-  // Animation loop for playback (synchronizes either uploaded <video> or demo timeline clock)
+  // Playback loop (uploaded <video> or demo clock)
   useEffect(() => {
     if (!isPlaying) return;
-
     let rafId = 0;
     let lastTick = performance.now();
 
@@ -177,17 +168,13 @@ export default function App() {
         lastTick = now;
         setCurrentTimeMs((prev) => {
           const next = prev + dt;
-          if (next >= project.durationMs) {
-            return 0; // loop smoothly in demo preview
-          }
-          return next;
+          return next >= project.durationMs ? 0 : next;
         });
       }
       rafId = requestAnimationFrame(tick);
     };
 
     rafId = requestAnimationFrame(tick);
-
     return () => {
       cancelAnimationFrame(rafId);
       if (videoRef.current && !videoRef.current.paused) {
@@ -196,10 +183,10 @@ export default function App() {
     };
   }, [isPlaying, project.durationMs, videoUrl]);
 
-  // Global keyboard shortcut: Space to play/pause when not typing in an input
+  // Space to play/pause when not typing
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (activeView !== 'studio' || exportOpen) return;
+      if (exportOpen || settingsOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -216,7 +203,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeView, exportOpen]);
+  }, [exportOpen, settingsOpen]);
 
   const handleSeek = useCallback(
     (ms: number) => {
@@ -241,36 +228,8 @@ export default function App() {
       ...prev,
       words: prev.words.map((w) => (w.id === id ? { ...w, ...patch } : w)),
     }));
-  }, []);
-
-  const handleDeleteWord = useCallback((id: string) => {
-    setProject((prev) => ({
-      ...prev,
-      words: prev.words.filter((w) => w.id !== id),
-    }));
-  }, []);
-
-  const handleAddWordAfter = useCallback((id: string) => {
-    setProject((prev) => {
-      const idx = prev.words.findIndex((w) => w.id === id);
-      if (idx === -1) return prev;
-      const cur = prev.words[idx];
-      const nextWord: WordToken = {
-        id: `w-manual-${Date.now()}`,
-        text: 'کلمه',
-        startMs: cur.endMs + 20,
-        endMs: cur.endMs + 320,
-        confidence: 1,
-        highlight: false,
-      };
-      const updated = [...prev.words];
-      updated.splice(idx + 1, 0, nextWord);
-      return {
-        ...prev,
-        durationMs: Math.max(prev.durationMs, nextWord.endMs + 400),
-        words: updated,
-      };
-    });
+    setHasManualEdits(true);
+    setRealignError(null);
   }, []);
 
   const handleRunLocalNormalize = useCallback((): NormalizationReport => {
@@ -290,42 +249,50 @@ export default function App() {
       };
     });
     setLastNormReport(computedReport);
-    setProofreadError(null);
+    setRealignError(null);
     return computedReport;
   }, []);
 
-  const handleRunAiProofread = useCallback(async () => {
-    setIsProofreading(true);
-    setProofreadError(null);
+  const handleRunRealign = useCallback(async () => {
+    setIsRealigning(true);
+    setRealignError(null);
     try {
       const res = await fetch('/api/normalize-persian', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ words: project.words }),
       });
-      const data = (await res.json()) as { words?: WordToken[]; error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'خطا در ارتباط با سرویس تصحیح هوشمند');
+      if (res.ok) {
+        const data = (await res.json()) as { words?: WordToken[] };
+        if (Array.isArray(data.words) && data.words.length > 0) {
+          const { words: cleanWords, report } = normalizeWordTokens(data.words);
+          setProject((prev) => ({
+            ...prev,
+            words: cleanWords,
+            lastNormalizedAt: new Date().toISOString(),
+          }));
+          setLastNormReport(report);
+        }
+      } else {
+        // Offline local fallback: re-normalize & lock monotonic timestamps locally
+        setProject((prev) => {
+          const { words: cleanWords, report } = normalizeWordTokens(prev.words);
+          setLastNormReport(report);
+          return { ...prev, words: cleanWords };
+        });
       }
-      if (Array.isArray(data.words) && data.words.length > 0) {
-        const { words: cleanWords, report } = normalizeWordTokens(data.words);
-        setProject((prev) => ({
-          ...prev,
-          words: cleanWords,
-          lastNormalizedAt: new Date().toISOString(),
-        }));
-        setLastNormReport(report);
-      }
-    } catch (err) {
-      setProofreadError(err instanceof Error ? err.message : 'خطا در تصحیح هوشمند فارسی');
+      setHasManualEdits(false);
+    } catch {
+      setRealignError('خطا در هم‌ترازی مجدد متن');
     } finally {
-      setIsProofreading(false);
+      setIsRealigning(false);
     }
   }, [project.words]);
 
   const handleUploadMedia = useCallback(async (file: File) => {
     setExtractError(null);
     setIsPlaying(false);
+    setShowEmptyDropCard(false);
     setVideoFile(file);
     const nextUrl = URL.createObjectURL(file);
     setVideoUrl((prev) => {
@@ -336,14 +303,12 @@ export default function App() {
 
     try {
       const extracted = await extractAudio16kWavFromFile(file);
-      setWaveform(extracted.waveform);
       setProject((prev) => ({
         ...prev,
         title: file.name.replace(/\.[^.]+$/, ''),
         durationMs: Math.max(2000, extracted.durationMs),
       }));
     } catch {
-      // Video still plays visually even if Web Audio cannot decode exotic codecs
       setProject((prev) => ({
         ...prev,
         title: file.name.replace(/\.[^.]+$/, ''),
@@ -357,17 +322,18 @@ export default function App() {
     setExtractError(null);
     try {
       const extracted = await extractAudio16kWavFromFile(videoFile);
-      setWaveform(extracted.waveform);
-
-      // Prefer 100% local Python asr-engine (faster-whisper + WhisperX) whenever installed on host
       const useLocalEngine = Boolean(preflight?.asrEngine.packagesReady);
       const endpoint = useLocalEngine ? '/api/local/transcribe' : '/api/transcribe';
       const payload = useLocalEngine
         ? {
             audioBase64: extracted.wavBase64,
             fileExtension: 'wav',
-            model: pipelineConfig.whisperModel === 'large-v3-turbo-int8' ? 'large-v3-turbo' : 'large-v3',
-            computeType: pipelineConfig.whisperModel === 'large-v3-fp16' ? 'float16' : 'int8_float16',
+            model:
+              pipelineConfig.whisperModel === 'large-v3-turbo-int8'
+                ? 'large-v3-turbo'
+                : 'large-v3',
+            computeType:
+              pipelineConfig.whisperModel === 'large-v3-fp16' ? 'float16' : 'int8_float16',
             separateVocals: pipelineConfig.useVocalSeparation,
           }
         : {
@@ -398,16 +364,23 @@ export default function App() {
         lastNormalizedAt: new Date().toISOString(),
       }));
       setLastNormReport(report);
+      setHasManualEdits(false);
       setCurrentTimeMs(normalized[0].startMs);
     } catch (err) {
       setExtractError(err instanceof Error ? err.message : 'خطا در پردازش صوت ویدیو');
     } finally {
       setIsExtracting(false);
     }
-  }, [pipelineConfig.useVocalSeparation, pipelineConfig.whisperModel, preflight?.asrEngine.packagesReady, videoFile]);
+  }, [
+    pipelineConfig.useVocalSeparation,
+    pipelineConfig.whisperModel,
+    preflight?.asrEngine.packagesReady,
+    videoFile,
+  ]);
 
   const handleImportCaptionsFile = useCallback(async (file: File) => {
     setExtractError(null);
+    setShowEmptyDropCard(false);
     try {
       const content = await file.text();
       let importedWords: WordToken[] = [];
@@ -423,7 +396,7 @@ export default function App() {
           confidence?: number;
           highlight?: boolean;
         }>;
-        if (!Array.isArray(parsed)) throw new Error('ساختار JSON معتبر نیست.');
+        if (!Array.isArray(parsed)) throw new Error('ساختار فایل زیرنویس معتبر نیست.');
         importedWords = parsed
           .filter((item) => (item.text ?? item.word ?? '').trim().length > 0)
           .map((item, idx) => {
@@ -458,14 +431,11 @@ export default function App() {
         words: importedWords,
         durationMs: Math.max(prev.durationMs, totalMs),
       }));
-      if (!videoFile) {
-        setWaveform(synthesizeDemoWaveform(importedWords, totalMs, 96));
-      }
       setCurrentTimeMs(importedWords[0].startMs);
     } catch (err) {
       setExtractError(err instanceof Error ? err.message : 'خطا در خواندن فایل زیرنویس');
     }
-  }, [videoFile]);
+  }, []);
 
   const handleResetDemo = useCallback(() => {
     setIsPlaying(false);
@@ -475,131 +445,168 @@ export default function App() {
       return null;
     });
     setVideoFile(null);
-    setWaveform(synthesizeDemoWaveform(DEMO_PROJECT.words, DEMO_PROJECT.durationMs, 96));
     setCurrentTimeMs(380);
+    setShowEmptyDropCard(false);
+    setHasManualEdits(false);
     setLastNormReport(null);
     setExtractError(null);
-    setProofreadError(null);
+    setRealignError(null);
   }, []);
 
+  const handleSelectStep = (step: StudioStepId) => {
+    setActiveStep(step);
+    if (step === 'video' && !videoUrl) {
+      setShowEmptyDropCard(true);
+    } else {
+      setShowEmptyDropCard(false);
+    }
+  };
+
+  const isBusy = isExtracting || isRealigning || isExportRendering;
+  const busyLabel = isExtracting
+    ? '۲.۵ GB'
+    : isExportRendering
+    ? '۱.۵ GB'
+    : isRealigning
+    ? '۱.۴ GB'
+    : undefined;
+
   return (
-    <div className="min-h-screen bg-[#0B0E14] text-slate-100 flex flex-col">
+    <div className="relative flex min-h-screen lg:h-screen lg:overflow-hidden flex-col bg-[#07080C] text-[#F5F5F7] p-3 gap-3">
+      {/* Subtle Ambient Light Fields for Authentic Liquid Glass Refraction */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 overflow-hidden"
+      >
+        <div className="absolute -top-32 right-[12%] h-[420px] w-[420px] rounded-full bg-[#0A84FF] opacity-[0.12] blur-[130px]" />
+        <div className="absolute bottom-[-120px] left-[18%] h-[460px] w-[460px] rounded-full bg-[#4B5E94] opacity-[0.14] blur-[140px]" />
+        <div className="absolute top-[38%] left-[46%] h-[320px] w-[320px] rounded-full bg-[#1D4E89] opacity-[0.10] blur-[130px]" />
+      </div>
+
+      {/* Hidden Global Media/Captions Picker */}
+      <input
+        ref={filePickerRef}
+        type="file"
+        accept="video/*,audio/*,.srt,.json"
+        aria-label="انتخاب فایل ویدیو یا زیرنویس"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) {
+            if (f.name.endsWith('.srt') || f.name.endsWith('.json')) {
+              handleImportCaptionsFile(f);
+            } else {
+              handleUploadMedia(f);
+            }
+          }
+          e.target.value = '';
+        }}
+      />
+
+      {/* Section 1: Floating 52px Liquid Glass Header */}
       <TopNav
-        activeView={activeView}
-        onSelectView={setActiveView}
+        activeStep={activeStep}
+        onSelectStep={handleSelectStep}
+        fileName={videoFile?.name ?? project.title}
+        onPickVideo={() => filePickerRef.current?.click()}
+        preflight={preflight}
+        isLoadingPreflight={isLoadingPreflight}
+        onRefreshPreflight={fetchPreflight}
+        pipelineConfig={pipelineConfig}
+        isBusy={isBusy}
+        busyLabel={busyLabel}
+        onOpenSettings={() => setSettingsOpen(true)}
         onOpenExport={() => setExportOpen(true)}
       />
 
-      {activeView === 'studio' && (
-        <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">
-          {/* Compact Project Sub-Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 bg-[#0D1119] px-4 py-2.5 sm:px-6">
-            <div className="flex items-center gap-3 min-w-0">
-              <label htmlFor="project-title-input" className="sr-only">
-                نام پروژه
-              </label>
-              <input
-                id="project-title-input"
-                type="text"
-                value={project.title}
-                onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))}
-                className="min-w-0 max-w-xs rounded bg-transparent px-1.5 py-0.5 text-sm font-bold text-slate-100 focus:bg-[#131926] focus:outline-none focus:ring-1 focus:ring-amber-400/60"
-              />
-              <span className="hidden sm:inline text-xs text-slate-500" aria-hidden="true">
-                ·
-              </span>
-              <span className="hidden sm:inline text-xs text-slate-400">
-                پروفایل هدف: ASUS ROG Strix G16 (G614JU)
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleResetDemo}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs text-slate-400 transition-colors hover:text-slate-200"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              بازنشانی پروژه نمونه
-            </button>
-          </div>
-
-          {/* 3-Column Studio Workspace (RTL desktop: Word QA Editor | Video Stage | Motion Inspector; Mobile: Stage first) */}
-          <div className="grid flex-1 grid-cols-1 lg:grid-cols-12">
-            <div className="order-2 lg:order-1 lg:col-span-4">
-              <WordQAEditor
-                words={project.words}
-                pages={pages}
-                issues={qaIssues}
-                currentTimeMs={currentTimeMs}
-                onSeek={handleSeek}
-                onUpdateWord={handleUpdateWord}
-                onDeleteWord={handleDeleteWord}
-                onAddWordAfter={handleAddWordAfter}
-                onRunLocalNormalize={handleRunLocalNormalize}
-                onRunAiProofread={handleRunAiProofread}
-                isProofreading={isProofreading}
-                proofreadError={proofreadError}
-                lastReport={lastNormReport}
-              />
-            </div>
-
-            <div className="order-1 lg:order-2 lg:col-span-5">
-              <VideoStage
-                aspectRatio={project.aspectRatio}
-                onChangeAspectRatio={(ratio) =>
-                  setProject((p) => ({ ...p, aspectRatio: ratio }))
-                }
-                style={project.style}
-                onToggleSafeZones={() =>
-                  handleStyleChange({ showSafeZones: !project.style.showSafeZones })
-                }
-                pages={pages}
-                currentTimeMs={currentTimeMs}
-                durationMs={project.durationMs}
-                isPlaying={isPlaying}
-                onTogglePlay={() => setIsPlaying((p) => !p)}
-                onSeek={handleSeek}
-                videoUrl={videoUrl}
-                videoFileName={videoFile?.name ?? null}
-                videoRef={videoRef}
-                onUploadMedia={handleUploadMedia}
-                onExtractSubtitles={handleExtractSubtitles}
-                isExtracting={isExtracting}
-                extractError={extractError}
-                onImportCaptionsFile={handleImportCaptionsFile}
-              />
-            </div>
-
-            <div className="order-3 lg:col-span-3">
-              <StyleInspector style={project.style} onChange={handleStyleChange} />
-            </div>
-          </div>
-
-          {/* Bottom Precision Timeline */}
-          <TimelineTrack
+      {/* Floating 3-Column Studio Workspace (RTL: Right Transcript | Center Hero Video | Left Inspector) */}
+      <main className="relative z-10 flex flex-1 min-h-0 flex-col lg:flex-row gap-3">
+        {/* Right Column (RTL): QA Gate Transcript Panel (~356px) */}
+        <div
+          className={`min-h-0 lg:block lg:w-[356px] lg:shrink-0 ${
+            activeStep === 'transcript' ? 'block flex-1 lg:flex-none' : 'hidden'
+          }`}
+        >
+          <WordQAEditor
+            words={project.words}
             pages={pages}
-            waveform={waveform}
+            issues={qaIssues}
+            currentTimeMs={currentTimeMs}
+            onSeek={handleSeek}
+            onUpdateWord={handleUpdateWord}
+            onRunLocalNormalize={handleRunLocalNormalize}
+            onRunRealign={handleRunRealign}
+            isRealigning={isRealigning}
+            hasManualEdits={hasManualEdits}
+            realignError={realignError}
+            lastReport={lastNormReport}
+          />
+        </div>
+
+        {/* Center Column: Spacious Hero Video Stage (50%–55% width) */}
+        <div
+          className={`min-h-0 min-w-0 lg:flex lg:flex-1 ${
+            activeStep === 'video' ? 'flex flex-1' : 'hidden lg:flex'
+          }`}
+        >
+          <VideoStage
+            aspectRatio={project.aspectRatio}
+            onChangeAspectRatio={(ratio) =>
+              setProject((p) => ({ ...p, aspectRatio: ratio }))
+            }
+            style={project.style}
+            pages={pages}
             currentTimeMs={currentTimeMs}
             durationMs={project.durationMs}
+            isPlaying={isPlaying}
+            onTogglePlay={() => setIsPlaying((p) => !p)}
             onSeek={handleSeek}
+            videoUrl={videoUrl}
+            videoRef={videoRef}
+            onUploadMedia={handleUploadMedia}
+            onImportCaptionsFile={handleImportCaptionsFile}
+            onExtractSubtitles={handleExtractSubtitles}
+            isExtracting={isExtracting}
+            extractError={extractError}
+            showEmptyDropCard={showEmptyDropCard}
+            onDismissEmptyCard={() => {
+              setShowEmptyDropCard(false);
+              setActiveStep('transcript');
+            }}
+            onOpenFilePicker={() => filePickerRef.current?.click()}
           />
-        </main>
-      )}
+        </div>
 
-      {activeView === 'pipeline' && (
-        <LocalPipelineView
-          config={pipelineConfig}
-          onChangeConfig={(patch) =>
-            setPipelineConfig((prev) => ({ ...prev, ...patch }))
-          }
-          preflight={preflight}
-          onRefreshPreflight={fetchPreflight}
-          isLoadingPreflight={isLoadingPreflight}
-        />
-      )}
+        {/* Left Column (RTL): Final Cut Style & Motion Inspector (~300px) */}
+        <div
+          className={`min-h-0 lg:block lg:w-[300px] lg:shrink-0 ${
+            activeStep === 'style' ? 'block flex-1 lg:flex-none' : 'hidden'
+          }`}
+        >
+          <StyleInspector
+            style={project.style}
+            onChangeStyle={handleStyleChange}
+            pipelineConfig={pipelineConfig}
+            onChangePipeline={(patch) =>
+              setPipelineConfig((prev) => ({ ...prev, ...patch }))
+            }
+          />
+        </div>
+      </main>
 
-      {activeView === 'roadmap' && <RoadmapReposView />}
+      {/* Advanced Settings Sheet (Progressive Disclosure via Gear Icon) */}
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        config={pipelineConfig}
+        onChangeConfig={(patch) =>
+          setPipelineConfig((prev) => ({ ...prev, ...patch }))
+        }
+        preflight={preflight}
+        onResetDemo={handleResetDemo}
+      />
 
+      {/* Section 5: Clean Progress & Export Glass Sheet */}
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}
@@ -609,11 +616,13 @@ export default function App() {
         words={project.words}
         pages={pages}
         style={project.style}
-        videoEl={videoRef.current}
         videoFile={videoFile}
-        hasVideo={Boolean(videoUrl)}
         preflight={preflight}
-        remotionConcurrency={pipelineConfig.remotionConcurrency}
+        pipelineConfig={pipelineConfig}
+        onChangeRenderEngine={(renderEngine) =>
+          setPipelineConfig((prev) => ({ ...prev, renderEngine }))
+        }
+        onRenderStateChange={setIsExportRendering}
       />
     </div>
   );

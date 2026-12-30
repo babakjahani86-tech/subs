@@ -1,241 +1,302 @@
 import React from 'react';
-import { SlidersHorizontal } from 'lucide-react';
-import type { FontChoiceId, MotionPresetId, MotionStyleConfig } from '../types/subtitle';
-import { MOTION_PRESETS } from '../data/demoProject';
+import type { MotionPresetId, MotionStyleConfig, PipelineConfig } from '../types/subtitle';
 
 interface StyleInspectorProps {
   style: MotionStyleConfig;
-  onChange: (patch: Partial<MotionStyleConfig>) => void;
+  onChangeStyle: (patch: Partial<MotionStyleConfig>) => void;
+  pipelineConfig: PipelineConfig;
+  onChangePipeline: (patch: Partial<PipelineConfig>) => void;
 }
 
-const ACCENT_SWATCHES = [
-  { label: 'کهربایی استودیو', value: '#F59E0B' },
-  { label: 'زرد لیمویی ریلز', value: '#EAB308' },
-  { label: 'زمردی روشن', value: '#10B981' },
-  { label: 'آبی یخی', value: '#38BDF8' },
-  { label: 'سرخ مرجانی', value: '#FB7185' },
-  { label: 'سفید خالص', value: '#FFFFFF' },
+const VISUAL_PRESETS: Array<{
+  id: MotionPresetId;
+  name: string;
+}> = [
+  { id: 'kinetic-box', name: 'هایلایت متحرک' },
+  { id: 'word-pop', name: 'زوم پویا' },
+  { id: 'editorial-clean', name: 'تایپوگرافی برند' },
+  { id: 'fluorescent-sweep', name: 'کارائوکه پیوسته' },
+  { id: 'hook-impact', name: 'پاپ کلیدی' },
 ];
 
-export const StyleInspector: React.FC<StyleInspectorProps> = ({ style, onChange }) => {
+const CURATED_SWATCHES: Array<{ hex: string; label: string }> = [
+  { hex: '#0A84FF', label: 'آبی اپل' },
+  { hex: '#F59E0B', label: 'کهربایی' },
+  { hex: '#EAB308', label: 'زرد لیمویی' },
+  { hex: '#30D158', label: 'زمردی' },
+  { hex: '#FB7185', label: 'مرجانی' },
+];
+
+export const StyleInspector: React.FC<StyleInspectorProps> = ({
+  style,
+  onChangeStyle,
+  pipelineConfig,
+  onChangePipeline,
+}) => {
   return (
     <aside
-      aria-label="تنظیمات موشن و تایپوگرافی"
-      className="flex flex-col bg-[#0F141E] lg:max-h-[650px] lg:overflow-y-auto"
+      aria-label="تنظیمات استایل و موشن"
+      data-testid="style-inspector-panel"
+      className="liquid-glass flex h-full flex-col overflow-hidden rounded-[24px]"
     >
-      <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-3">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-slate-100">
-          <SlidersHorizontal className="h-4 w-4 text-amber-400" aria-hidden="true" />
-          موتور موشن و تایپوگرافی
-        </h2>
-        <span className="text-xs text-slate-500">Spring · RTL</span>
+      {/* Minimal Header */}
+      <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+        <h2 className="text-[14px] font-medium text-[#F5F5F7]">استایل و موشن</h2>
       </div>
 
-      <div className="space-y-6 p-4">
-        {/* 1. Motion Presets */}
-        <div>
-          <span className="mb-2.5 block text-xs font-semibold text-slate-300">
-            تمپلیت موشن کینتیک
+      {/* Inspector Body */}
+      <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-4">
+        {/* 1. Visual Presets 2-Column Grid */}
+        <div className="space-y-2">
+          <span className="block px-1 text-[11px] font-medium text-[rgba(235,235,245,0.58)]">
+            قالب‌های آماده
           </span>
-          <div className="space-y-2" role="radiogroup" aria-label="انتخاب تمپلیت موشن">
-            {MOTION_PRESETS.map((preset) => {
-              const selected = style.preset === preset.id;
+
+          <div
+            role="radiogroup"
+            aria-label="انتخاب قالب زیرنویس"
+            className="grid grid-cols-2 gap-1.5"
+          >
+            {VISUAL_PRESETS.map((preset) => {
+              const active = style.preset === preset.id;
               return (
                 <button
                   key={preset.id}
                   type="button"
                   role="radio"
-                  aria-checked={selected}
-                  onClick={() => onChange({ preset: preset.id as MotionPresetId })}
-                  className={`w-full rounded-lg border px-3 py-2.5 text-right transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                    selected
-                      ? 'border-amber-400/70 bg-amber-400/10 text-slate-50'
-                      : 'border-slate-800/90 bg-[#131926] text-slate-300 hover:border-slate-700'
+                  aria-checked={active}
+                  onClick={() => onChangeStyle({ preset: preset.id })}
+                  className={`flex flex-col items-center justify-between rounded-[14px] border p-2 text-center transition-all duration-150 ${
+                    active
+                      ? 'border-[#0A84FF]/70 bg-[#0A84FF]/[0.14]'
+                      : 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold">{preset.name}</span>
-                    {selected && (
-                      <span className="text-[11px] font-medium text-amber-300">فعال</span>
+                  {/* Visual Mini Specimen */}
+                  <div className="flex h-8 w-full items-center justify-center rounded-[9px] bg-black/35 px-1.5 text-[11px]">
+                    {preset.id === 'kinetic-box' && (
+                      <span className="inline-flex items-center gap-1">
+                        <span className="text-white/75">متن</span>
+                        <span
+                          className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-[#07080C]"
+                          style={{ backgroundColor: style.boxColor }}
+                        >
+                          فعال
+                        </span>
+                      </span>
+                    )}
+                    {preset.id === 'word-pop' && (
+                      <span className="inline-flex items-baseline gap-1">
+                        <span className="text-[10px] text-white/45">کلمه</span>
+                        <span
+                          className="text-[13px] font-semibold"
+                          style={{ color: style.activeColor }}
+                        >
+                          پویا
+                        </span>
+                      </span>
+                    )}
+                    {preset.id === 'editorial-clean' && (
+                      <span className="rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] text-white border border-white/15">
+                        تیتر <span style={{ color: style.activeColor }}>برند</span>
+                      </span>
+                    )}
+                    {preset.id === 'fluorescent-sweep' && (
+                      <span className="inline-flex items-center gap-1">
+                        <span style={{ color: style.activeColor }} className="-translate-y-0.5 font-medium">
+                          نور
+                        </span>
+                        <span className="text-white/45">جاری</span>
+                      </span>
+                    )}
+                    {preset.id === 'hook-impact' && (
+                      <span className="inline-flex items-center gap-1 font-display-hook text-[13px]">
+                        <span style={{ color: style.emphasisColor }}>قلاب</span>
+                        <span className="text-white/80">ریلز</span>
+                      </span>
                     )}
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                    {preset.description}
-                  </p>
+
+                  <span
+                    className={`mt-1.5 text-[11px] font-medium ${
+                      active ? 'text-[#F5F5F7]' : 'text-[rgba(235,235,245,0.65)]'
+                    }`}
+                  >
+                    {preset.name}
+                  </span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* 2. Typography */}
-        <div className="space-y-3 border-t border-slate-800/80 pt-4">
-          <span className="block text-xs font-semibold text-slate-300">تایپوگرافی فارسی</span>
+        {/* 2. Minimal Typography Controls */}
+        <div className="space-y-3 border-t border-white/[0.08] pt-3.5">
+          <span className="block px-1 text-[11px] font-medium text-[rgba(235,235,245,0.58)]">
+            تایپوگرافی
+          </span>
 
-          <div className="grid grid-cols-2 gap-2">
-            {(['Vazirmatn', 'Lalezar'] as FontChoiceId[]).map((font) => (
+          {/* Font Selector */}
+          <div className="grid grid-cols-2 rounded-full bg-white/[0.05] p-0.5 border border-white/[0.08]">
+            {(
+              [
+                { id: 'Vazirmatn', label: 'وزیرمتن' },
+                { id: 'Lalezar', label: 'لاله‌زار' },
+              ] as const
+            ).map((font) => (
               <button
-                key={font}
+                key={font.id}
                 type="button"
-                aria-pressed={style.fontFamily === font}
-                onClick={() => onChange({ fontFamily: font })}
-                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
-                  style.fontFamily === font
-                    ? 'border-amber-400/70 bg-amber-400/10 text-amber-200'
-                    : 'border-slate-800 bg-[#131926] text-slate-300 hover:border-slate-700'
+                aria-pressed={style.fontFamily === font.id}
+                onClick={() => onChangeStyle({ fontFamily: font.id })}
+                className={`rounded-full py-1 text-[11px] font-medium transition-all ${
+                  style.fontFamily === font.id
+                    ? 'liquid-pill-active text-[#F5F5F7]'
+                    : 'text-[rgba(235,235,245,0.55)] hover:text-[#F5F5F7]'
                 }`}
               >
-                {font === 'Vazirmatn' ? 'وزیرمتن (استاندارد)' : 'لاله‌زار (قلاب ریلز)'}
+                {font.label}
               </button>
             ))}
           </div>
 
-          <div className="space-y-2.5 pt-1">
-            <div>
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <label htmlFor="font-size-slider" className="text-slate-400">
-                  اندازه فونت (مبنای 1080p)
-                </label>
-                <span dir="ltr" className="font-mono-tabular text-slate-200">
-                  {style.fontSize}px
-                </span>
-              </div>
-              <input
-                id="font-size-slider"
-                type="range"
-                min={40}
-                max={96}
-                step={2}
-                value={style.fontSize}
-                onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
-                className="w-full accent-amber-400"
-              />
+          {/* Font Size Slider */}
+          <div className="space-y-1.5 px-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <label htmlFor="slider-font-size" className="text-[rgba(235,235,245,0.65)]">
+                اندازه متن
+              </label>
+              <span dir="ltr" className="font-mono-tabular text-[11px] text-[#F5F5F7]">
+                {style.fontSize}px
+              </span>
             </div>
+            <input
+              id="slider-font-size"
+              type="range"
+              min={44}
+              max={84}
+              step={2}
+              value={style.fontSize}
+              onChange={(e) => onChangeStyle({ fontSize: Number(e.target.value) })}
+              className="glass-slider w-full"
+            />
+          </div>
 
-            <div>
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <label htmlFor="vertical-pos-slider" className="text-slate-400">
-                  موقعیت عمودی روی کادر
-                </label>
-                <span dir="ltr" className="font-mono-tabular text-slate-200">
-                  {style.verticalPosition}%
-                </span>
-              </div>
-              <input
-                id="vertical-pos-slider"
-                type="range"
-                min={20}
-                max={86}
-                step={1}
-                value={style.verticalPosition}
-                onChange={(e) => onChange({ verticalPosition: Number(e.target.value) })}
-                className="w-full accent-amber-400"
-              />
+          {/* Height from Bottom Slider */}
+          <div className="space-y-1.5 px-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <label htmlFor="slider-bottom-offset" className="text-[rgba(235,235,245,0.65)]">
+                ارتفاع از پایین
+              </label>
+              <span dir="ltr" className="font-mono-tabular text-[11px] text-[#F5F5F7]">
+                {100 - style.verticalPosition}%
+              </span>
             </div>
+            <input
+              id="slider-bottom-offset"
+              type="range"
+              min={15}
+              max={55}
+              step={1}
+              value={100 - style.verticalPosition}
+              onChange={(e) =>
+                onChangeStyle({ verticalPosition: 100 - Number(e.target.value) })
+              }
+              className="glass-slider w-full"
+            />
+          </div>
 
-            <div>
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <label htmlFor="active-scale-slider" className="text-slate-400">
-                  شدت زوم کلمه فعال (Spring)
-                </label>
-                <span dir="ltr" className="font-mono-tabular text-slate-200">
-                  {style.activeScale.toFixed(2)}x
-                </span>
-              </div>
-              <input
-                id="active-scale-slider"
-                type="range"
-                min={1.0}
-                max={1.32}
-                step={0.02}
-                value={style.activeScale}
-                onChange={(e) => onChange({ activeScale: Number(e.target.value) })}
-                className="w-full accent-amber-400"
-              />
+          {/* 5 Curated Active Highlight Color Circles */}
+          <div className="space-y-1.5 px-1">
+            <span className="block text-[11px] text-[rgba(235,235,245,0.65)]">
+              رنگ کلمه فعال
+            </span>
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              {CURATED_SWATCHES.map((swatch) => {
+                const selected = style.activeColor.toLowerCase() === swatch.hex.toLowerCase();
+                return (
+                  <button
+                    key={swatch.hex}
+                    type="button"
+                    aria-label={`انتخاب رنگ ${swatch.label}`}
+                    aria-pressed={selected}
+                    onClick={() =>
+                      onChangeStyle({ activeColor: swatch.hex, boxColor: swatch.hex })
+                    }
+                    className={`h-6 w-6 rounded-full transition-transform ${
+                      selected
+                        ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#12151E]'
+                        : 'opacity-80 hover:opacity-100 hover:scale-105'
+                    }`}
+                    style={{ backgroundColor: swatch.hex }}
+                  />
+                );
+              })}
             </div>
           </div>
         </div>
 
-        {/* 3. Accent & Highlight Color */}
-        <div className="space-y-2.5 border-t border-slate-800/80 pt-4">
-          <span className="block text-xs font-semibold text-slate-300">
-            رنگ هایلایت کلمه فعال
+        {/* 3. Simple Output Options */}
+        <div className="space-y-3 border-t border-white/[0.08] pt-3.5">
+          <span className="block px-1 text-[11px] font-medium text-[rgba(235,235,245,0.58)]">
+            گزینه‌های خروجی
           </span>
-          <div className="flex flex-wrap items-center gap-2">
-            {ACCENT_SWATCHES.map((swatch) => {
-              const isSelected = style.activeColor.toLowerCase() === swatch.value.toLowerCase();
-              return (
-                <button
-                  key={swatch.value}
-                  type="button"
-                  title={swatch.label}
-                  aria-label={`انتخاب رنگ ${swatch.label}`}
-                  aria-pressed={isSelected}
-                  onClick={() =>
-                    onChange({
-                      activeColor: swatch.value,
-                      boxColor: swatch.value,
-                    })
-                  }
-                  className={`h-7 w-7 rounded-md border transition-transform ${
-                    isSelected
-                      ? 'scale-110 border-white ring-2 ring-amber-400/50'
-                      : 'border-slate-700 hover:scale-105'
-                  }`}
-                  style={{ backgroundColor: swatch.value }}
-                />
-              );
-            })}
-          </div>
-        </div>
 
-        {/* 4. Mobile Chunking Rules */}
-        <div className="space-y-3 border-t border-slate-800/80 pt-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-300">قانون چانک‌بندی موبایل</span>
-            <span className="text-[11px] text-slate-500">ضد شکست نیم‌فاصله</span>
+          {/* Vocal Separation Toggle Switch */}
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] text-[rgba(235,235,245,0.82)]">
+              جداسازی موزیک پس‌زمینه
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={pipelineConfig.useVocalSeparation}
+              aria-label="جداسازی موزیک پس‌زمینه"
+              onClick={() =>
+                onChangePipeline({ useVocalSeparation: !pipelineConfig.useVocalSeparation })
+              }
+              className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                pipelineConfig.useVocalSeparation ? 'bg-[#0A84FF]' : 'bg-white/[0.15]'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200 ${
+                  pipelineConfig.useVocalSeparation ? '-translate-x-5' : '-translate-x-1'
+                }`}
+              />
+            </button>
           </div>
 
-          <div>
-            <div className="mb-1 flex items-center justify-between text-xs">
-              <label htmlFor="max-words-slider" className="text-slate-400">
-                حداکثر کلمه در هر صفحه
-              </label>
-              <span dir="ltr" className="font-mono-tabular text-slate-200">
-                {style.maxWordsPerPage}
-              </span>
-            </div>
-            <input
-              id="max-words-slider"
-              type="range"
-              min={2}
-              max={5}
-              step={1}
-              value={style.maxWordsPerPage}
-              onChange={(e) => onChange({ maxWordsPerPage: Number(e.target.value) })}
-              className="w-full accent-amber-400"
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between text-xs">
-              <label htmlFor="max-chars-slider" className="text-slate-400">
-                سقف کاراکتر هر صفحه
-              </label>
-              <span dir="ltr" className="font-mono-tabular text-slate-200">
-                {style.maxCharsPerPage}
-              </span>
-            </div>
-            <input
-              id="max-chars-slider"
-              type="range"
-              min={16}
-              max={28}
-              step={1}
-              value={style.maxCharsPerPage}
-              onChange={(e) => onChange({ maxCharsPerPage: Number(e.target.value) })}
-              className="w-full accent-amber-400"
-            />
+          {/* 2-State Output Engine Selector */}
+          <div
+            role="group"
+            aria-label="روش رندر ویدیو"
+            className="grid grid-cols-2 rounded-full bg-white/[0.05] p-0.5 border border-white/[0.08]"
+          >
+            <button
+              type="button"
+              aria-pressed={pipelineConfig.renderEngine === 'remotion-nvenc'}
+              onClick={() => onChangePipeline({ renderEngine: 'remotion-nvenc' })}
+              className={`whitespace-nowrap rounded-full py-1.5 text-[10.5px] font-medium transition-all ${
+                pipelineConfig.renderEngine === 'remotion-nvenc'
+                  ? 'liquid-pill-active text-[#F5F5F7]'
+                  : 'text-[rgba(235,235,245,0.55)] hover:text-[#F5F5F7]'
+              }`}
+            >
+              استودیویی (Remotion)
+            </button>
+            <button
+              type="button"
+              aria-pressed={pipelineConfig.renderEngine === 'ffmpeg-libass'}
+              onClick={() => onChangePipeline({ renderEngine: 'ffmpeg-libass' })}
+              className={`whitespace-nowrap rounded-full py-1.5 text-[10.5px] font-medium transition-all ${
+                pipelineConfig.renderEngine === 'ffmpeg-libass'
+                  ? 'liquid-pill-active text-[#F5F5F7]'
+                  : 'text-[rgba(235,235,245,0.55)] hover:text-[#F5F5F7]'
+              }`}
+            >
+              سریع (FFmpeg)
+            </button>
           </div>
         </div>
       </div>
