@@ -36,6 +36,9 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
 
       - name: Verify NSIS availability on Windows runner
         shell: pwsh
@@ -47,19 +50,11 @@ jobs:
             choco install nsis -y --no-progress
           }
 
-      - name: Install root and desktop dependencies
+      - name: Install root and desktop dependencies (reproducible npm ci)
         shell: pwsh
         run: |
-          if (Test-Path package-lock.json) {
-            npm ci
-          } else {
-            npm install --no-audit --no-fund
-          }
-          if (Test-Path desktop/package-lock.json) {
-            npm ci --prefix desktop
-          } else {
-            npm install --prefix desktop --no-audit --no-fund
-          }
+          npm ci --no-audit --no-fund
+          npm ci --prefix desktop --no-audit --no-fund
 
       - name: Run 12-Stage Self-Audit Gate (must have 0 FAIL)
         shell: pwsh
@@ -114,6 +109,7 @@ jobs:
         run: |
           TAG_NAME="${GITHUB_REF_NAME}"
           gh release create "$TAG_NAME" \
+            --repo "${GITHUB_REPOSITORY}" \
             release-assets/KineticStudio-Setup.exe \
             release-assets/KineticStudio-Setup.exe.sha256 \
             --title "Kinetic Studio $TAG_NAME (Windows 11 x64)" \

@@ -1375,7 +1375,15 @@ export async function runSelfAudit({
         issues.push('گزینه runAfterFinish: true در desktop/electron-builder.json برای اجرای خودکار جادوگر نصب فعال نیست.');
       }
 
-      // Verify automated GitHub Actions Windows .exe workflow (Least Privilege + audit gate + SHA-256)
+      // Verify deterministic npm lockfiles exist for reproducible `npm ci` on GitHub Actions & Windows
+      for (const lockRel of ['package-lock.json', path.join('desktop', 'package-lock.json')]) {
+        const lockFull = path.join(appRoot, lockRel);
+        if (!fs.existsSync(lockFull)) {
+          issues.push(`فایل قفل ${lockRel} برای اجرای تکرارپذیر npm ci وجود ندارد.`);
+        }
+      }
+
+      // Verify automated GitHub Actions Windows .exe workflow (Least Privilege + audit gate + SHA-256 + v* release)
       const workflowPath = path.join(appRoot, '.github', 'workflows', 'build-windows-exe.yml');
       const workflowSrc = fs.existsSync(workflowPath) ? fs.readFileSync(workflowPath, 'utf8') : '';
       if (!workflowSrc) {
@@ -1384,11 +1392,15 @@ export async function runSelfAudit({
         for (const reqSnippet of [
           'windows-latest',
           'contents: read',
+          'contents: write',
+          "startsWith(github.ref, 'refs/tags/v')",
           'actions/checkout@v4',
           'actions/setup-node@v4',
+          'npm ci',
           'npm run audit:all',
           'npm run build:exe',
           'KineticStudio-Setup.exe.sha256',
+          '--repo "${GITHUB_REPOSITORY}"',
         ]) {
           if (!workflowSrc.includes(reqSnippet)) {
             issues.push(`عبارت الزامی ${reqSnippet} در .github/workflows/build-windows-exe.yml وجود ندارد.`);
