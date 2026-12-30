@@ -84,6 +84,7 @@ export function downloadWithResumeAndVerify({
   destPath,
   sha256Url,
   sha256Filename,
+  pinnedSha256 = '',
   proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || '',
 }) {
   const safeUrl = assertOfficialHttpsUrl(url);
@@ -104,7 +105,8 @@ export function downloadWithResumeAndVerify({
     shell: false,
   });
 
-  if (safeShaUrl) {
+  let expected = pinnedSha256 ? pinnedSha256.trim().toLowerCase() : '';
+  if (!expected && safeShaUrl) {
     const shaTmp = `${destPath}.sha256.tmp`;
     execFileSync(curlBin, [...baseArgs, '--output', shaTmp, safeShaUrl], {
       stdio: 'pipe',
@@ -113,11 +115,14 @@ export function downloadWithResumeAndVerify({
     const shaText = fs.readFileSync(shaTmp, 'utf8');
     fs.rmSync(shaTmp, { force: true });
 
-    const expected = parseExpectedSha256(shaText, sha256Filename || path.basename(destPath));
+    expected = parseExpectedSha256(shaText, sha256Filename || path.basename(destPath)) || '';
     if (!expected) {
       fs.rmSync(partPath, { force: true });
       throw new Error(`Could not locate SHA-256 digest in ${safeShaUrl}`);
     }
+  }
+
+  if (expected) {
     const actual = computeFileSha256(partPath);
     if (!crypto.timingSafeEqual(Buffer.from(actual, 'utf8'), Buffer.from(expected, 'utf8'))) {
       fs.rmSync(partPath, { force: true });
@@ -130,10 +135,14 @@ export function downloadWithResumeAndVerify({
   return destPath;
 }
 
-function extractZipSafe(zipPath, targetDir) {
+function extractZipSafe(zipPath, targetDir, stripComponents = 0) {
   fs.mkdirSync(targetDir, { recursive: true });
   if (process.platform === 'win32') {
-    execFileSync('tar.exe', ['-xf', zipPath, '-C', targetDir], {
+    const args = ['-xf', zipPath, '-C', targetDir];
+    if (stripComponents > 0) {
+      args.push(`--strip-components=${stripComponents}`);
+    }
+    execFileSync('tar.exe', args, {
       stdio: 'inherit',
       shell: false,
     });
@@ -185,9 +194,10 @@ async function main() {
         url: comp.url,
         destPath: zipPath,
         sha256Url: comp.sha256Url,
+        pinnedSha256: comp.pinnedSha256 || '',
         proxyUrl,
       });
-      extractZipSafe(zipPath, path.join(APP_ROOT, comp.targetDir));
+      extractZipSafe(zipPath, path.join(APP_ROOT, comp.targetDir), comp.stripComponents || 0);
     }
   }
 
@@ -201,9 +211,10 @@ async function main() {
         destPath: zipPath,
         sha256Url: comp.sha256Url,
         sha256Filename: comp.sha256Filename,
+        pinnedSha256: comp.pinnedSha256 || '',
         proxyUrl,
       });
-      extractZipSafe(zipPath, path.join(APP_ROOT, comp.targetDir));
+      extractZipSafe(zipPath, path.join(APP_ROOT, comp.targetDir), comp.stripComponents || 0);
     }
   }
 
@@ -217,9 +228,10 @@ async function main() {
         destPath: zipPath,
         sha256Url: comp.sha256Url,
         sha256Filename: comp.sha256Filename,
+        pinnedSha256: comp.pinnedSha256 || '',
         proxyUrl,
       });
-      extractZipSafe(zipPath, path.join(APP_ROOT, comp.targetDir));
+      extractZipSafe(zipPath, path.join(APP_ROOT, comp.targetDir), comp.stripComponents || 0);
     }
   }
 

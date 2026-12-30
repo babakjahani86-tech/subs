@@ -16,7 +16,7 @@
     { "from": "../dist-server", "to": "app/dist-server" },
     { "from": "../public/fonts", "to": "app/public/fonts" },
     { "from": "../asr-engine", "to": "app/asr-engine", "filter": ["**/*", "!.venv/**", "!__pycache__/**", "!.asr_tmp/**"] },
-    { "from": "../motion-studio", "to": "app/motion-studio", "filter": ["**/*", "!node_modules/**"] },
+    { "from": "../motion-studio", "to": "app/motion-studio", "filter": ["**/*", "!node_modules/**", "!public/*.mp4", "!public/*.mov", "!public/*.mkv", "!public/*.webm", "!public/props-*.json", "!public/captions.json"] },
     { "from": "../scripts", "to": "app/scripts" }
   ],
   "win": {

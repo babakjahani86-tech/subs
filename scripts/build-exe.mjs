@@ -54,11 +54,13 @@ function main() {
   console.log('[build:exe] 1/3 Building production Vite frontend -> dist/ ...');
   runNodeCli(viteBin, ['build'], REPO_ROOT);
 
-  // 2. Compile production Express backend (dist-server/server.mjs)
+  // 2. Compile self-contained production Express backend (dist-server/server.mjs)
+  //    Bundles express, dotenv, and @google/genai directly so packaged KineticStudio.exe
+  //    never needs root node_modules at runtime (only dev-only `vite` stays external).
   const esbuildBin = path.join(REPO_ROOT, 'node_modules', 'esbuild', 'bin', 'esbuild');
   const distServerDir = path.join(REPO_ROOT, 'dist-server');
   fs.mkdirSync(distServerDir, { recursive: true });
-  console.log('[build:exe] 2/3 Compiling production server -> dist-server/server.mjs ...');
+  console.log('[build:exe] 2/3 Compiling standalone production server -> dist-server/server.mjs ...');
   runNodeCli(
     esbuildBin,
     [
@@ -67,11 +69,24 @@ function main() {
       '--platform=node',
       '--format=esm',
       '--target=node22',
-      '--packages=external',
+      '--external:vite',
+      "--banner:js=import { createRequire as __kineticCreateRequire } from 'node:module'; const require = __kineticCreateRequire(import.meta.url);",
       '--outfile=dist-server/server.mjs',
     ],
     REPO_ROOT
   );
+
+  // Guard against NSIS 2GB limit: ensure heavy runtime/venv folders are never in electron-builder resources
+  const builderCfg = JSON.parse(
+    fs.readFileSync(path.join(DESKTOP_DIR, 'electron-builder.json'), 'utf8')
+  );
+  const resourceSources = (builderCfg.extraResources || []).map((r) => String(r.from || ''));
+  for (const forbidden of ['runtime', 'input', 'output', '.venv']) {
+    if (resourceSources.some((s) => s.includes(forbidden))) {
+      throw new Error(`Forbidden heavy directory "${forbidden}" found in electron-builder extraResources!`);
+    }
+  }
+  console.log('[build:exe] NSIS payload hygiene verified (no .venv, runtime/, input/, or output/ bundled).');
 
   if (skipElectronPack) {
     console.log('[build:exe] --prepare-only complete (dist/ + dist-server/server.mjs ready).');

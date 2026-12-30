@@ -142,3 +142,32 @@ test('hardened Electron desktop shell, NSIS installer, and offline fonts satisfy
   assert.ok(nsiScript.includes('asr-engine\\.venv'));
   assert.ok(buildStrictCspHeader({ isProd: true, desktopMode: true }).includes("object-src 'none'"));
 });
+
+test('Windows 11 pre-build checks: SHA-256 manifest alignment, zip flattening, and NSIS payload hygiene', () => {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, 'desktop', 'runtime-manifest.json'), 'utf8')
+  );
+  const builderCfg = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, 'desktop', 'electron-builder.json'), 'utf8')
+  );
+
+  // 1. Pinned uv & node releases have exact 64-hex pinnedSha256; latest FFmpeg reads live checksums.sha256 (never stale)
+  assert.match(manifest.components.uv.pinnedSha256, /^[a-f0-9]{64}$/);
+  assert.match(manifest.components.node.pinnedSha256, /^[a-f0-9]{64}$/);
+  assert.equal(manifest.components.ffmpeg.pinnedSha256, undefined);
+  assert.ok(manifest.components.ffmpeg.sha256Url.endsWith('/checksums.sha256'));
+
+  // 2. Nested zip roots for Node & FFmpeg are flattened via stripComponents: 1
+  assert.equal(manifest.components.node.stripComponents, 1);
+  assert.equal(manifest.components.ffmpeg.stripComponents, 1);
+
+  // 3. NSIS extraResources never bundle .venv, runtime/, input/, output/, or motion-studio/node_modules
+  const extra = builderCfg.extraResources as Array<{ from: string; filter?: string[] }>;
+  const sources = extra.map((e) => e.from);
+  assert.equal(sources.some((s) => s.includes('runtime') || s.includes('input') || s.includes('output')), false);
+  const asrRes = extra.find((e) => e.from.includes('asr-engine'));
+  assert.ok(asrRes?.filter?.includes('!.venv/**'));
+  const motionRes = extra.find((e) => e.from.includes('motion-studio'));
+  assert.ok(motionRes?.filter?.includes('!node_modules/**'));
+});
+

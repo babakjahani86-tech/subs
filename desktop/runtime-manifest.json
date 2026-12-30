@@ -16,29 +16,37 @@
   "components": {
     "uv": {
       "name": "uv (Python & venv manager)",
+      "version": "0.6.14",
       "platform": "win32-x64",
       "url": "https://github.com/astral-sh/uv/releases/download/0.6.14/uv-x86_64-pc-windows-msvc.zip",
       "sha256Url": "https://github.com/astral-sh/uv/releases/download/0.6.14/uv-x86_64-pc-windows-msvc.zip.sha256",
+      "pinnedSha256": "93b29fc234758e381df461d7638ff73d0f08bdf3a0dc37923b1ee0b9e442ca3f",
+      "stripComponents": 0,
       "targetDir": "runtime/uv",
       "binaryRelPath": "runtime/uv/uv.exe",
       "sizeMb": 14
     },
     "node": {
       "name": "Node.js 22 LTS Portable",
+      "version": "22.14.0",
       "platform": "win32-x64",
       "url": "https://nodejs.org/dist/v22.14.0/node-v22.14.0-win-x64.zip",
       "sha256Url": "https://nodejs.org/dist/v22.14.0/SHASUMS256.txt",
       "sha256Filename": "node-v22.14.0-win-x64.zip",
+      "pinnedSha256": "55b639295920b219bb2acbcfa00f90393a2789095b7323f79475c9f34795f217",
+      "stripComponents": 1,
       "targetDir": "runtime/node",
       "binaryRelPath": "runtime/node/node.exe",
       "sizeMb": 32
     },
     "ffmpeg": {
       "name": "FFmpeg GPL Full Build (NVENC + libass)",
+      "version": "latest-release-checksum",
       "platform": "win32-x64",
       "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
       "sha256Url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/checksums.sha256",
       "sha256Filename": "ffmpeg-master-latest-win64-gpl.zip",
+      "stripComponents": 1,
       "targetDir": "runtime/ffmpeg",
       "binaryRelPath": "runtime/ffmpeg/bin/ffmpeg.exe",
       "sizeMb": 110
