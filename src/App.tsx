@@ -10,7 +10,8 @@ import type {
 } from './types/subtitle';
 import {
   DEFAULT_PIPELINE_CONFIG,
-  DEMO_PROJECT,
+  DEFAULT_STYLE_CONFIG,
+  EMPTY_PROJECT,
 } from './data/demoProject';
 import {
   auditCaptionsQuality,
@@ -39,18 +40,33 @@ const STORAGE_PROJECT_KEY = 'kinetic_persian_studio_project_v1';
 const STORAGE_PIPELINE_KEY = 'kinetic_persian_studio_pipeline_v1';
 const MAX_UNDO_HISTORY = 30;
 
+function isLegacyDemoProject(parsed: ProjectState): boolean {
+  return (
+    parsed.title === 'ریلز تست پایپ‌لاین لوکال G614JU' &&
+    Array.isArray(parsed.words) &&
+    parsed.words[0]?.id === 'd-1'
+  );
+}
+
 function loadInitialProject(): ProjectState {
   try {
     const raw = localStorage.getItem(STORAGE_PROJECT_KEY);
-    if (!raw) return DEMO_PROJECT;
+    if (!raw) return EMPTY_PROJECT;
     const parsed = JSON.parse(raw) as ProjectState;
+    if (isLegacyDemoProject(parsed)) {
+      localStorage.removeItem(STORAGE_PROJECT_KEY);
+      return EMPTY_PROJECT;
+    }
     if (Array.isArray(parsed.words) && parsed.style && parsed.aspectRatio) {
-      return parsed;
+      return {
+        ...parsed,
+        style: { ...DEFAULT_STYLE_CONFIG, ...parsed.style },
+      };
     }
   } catch {
     // ignore storage errors
   }
-  return DEMO_PROJECT;
+  return EMPTY_PROJECT;
 }
 
 function loadInitialPipeline(): PipelineConfig {
@@ -69,11 +85,18 @@ export default function App() {
     setPreference: setThemePreference,
     pinkPalette,
     setPinkPalette,
+    customAccentHex,
+    setCustomAccentHex,
+    customUiPalettes,
+    addCustomUiPalette,
+    deleteCustomUiPalette,
   } = useTheme();
 
   const [activeStep, setActiveStep] = useState<StudioStepId>('transcript');
-  const [showEmptyDropCard, setShowEmptyDropCard] = useState(false);
   const [project, setProject] = useState<ProjectState>(loadInitialProject);
+  const [showEmptyDropCard, setShowEmptyDropCard] = useState<boolean>(
+    () => project.words.length === 0
+  );
   const [wordHistory, setWordHistory] = useState<WordToken[][]>([]);
   const [pipelineConfig, setPipelineConfig] = useState<PipelineConfig>(loadInitialPipeline);
   const [exportOpen, setExportOpen] = useState(false);
@@ -87,7 +110,11 @@ export default function App() {
   const [isExportRendering, setIsExportRendering] = useState(false);
 
   // Playback & media state
-  const [currentTimeMs, setCurrentTimeMs] = useState<number>(380);
+  const [currentTimeMs, setCurrentTimeMs] = useState<number>(() => {
+    const first = project.words[0];
+    if (!first) return 0;
+    return Math.min(first.endMs - 10, first.startMs + 180);
+  });
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -603,9 +630,71 @@ export default function App() {
     }
   }, []);
 
+  const handleAddManualText = useCallback((rawText: string) => {
+    const tokens = rawText
+      .replace(/\r\n/g, ' ')
+      .split(/\s+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+
+    const now = Date.now();
+    let cursor = 120;
+    const generated: WordToken[] = tokens.map((text, idx) => {
+      const duration = Math.max(280, Math.min(620, text.length * 68));
+      const startMs = cursor;
+      const endMs = startMs + duration;
+      cursor = endMs + 45;
+      return {
+        id: `manual-${now}-${idx + 1}`,
+        text,
+        startMs,
+        endMs,
+        confidence: 1,
+        highlight: false,
+      };
+    });
+
+    const totalMs = Math.max(4000, cursor + 400);
+    setProject((prev) => {
+      if (prev.words.length > 0) {
+        setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
+      }
+      return {
+        ...prev,
+        words: generated,
+        durationMs: Math.max(prev.durationMs, totalMs),
+      };
+    });
+    setCurrentTimeMs(generated[0] ? generated[0].startMs + 120 : 180);
+    setShowEmptyDropCard(false);
+    setExtractError(null);
+    setHasManualEdits(false);
+  }, []);
+
+  const handleClearWords = useCallback(() => {
+    setIsPlaying(false);
+    setProject((prev) => {
+      if (prev.words.length > 0) {
+        setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
+      }
+      return {
+        ...prev,
+        words: [],
+        lastNormalizedAt: null,
+      };
+    });
+    setCurrentTimeMs(0);
+    setHasManualEdits(false);
+    setLastNormReport(null);
+    if (!videoUrl) {
+      setShowEmptyDropCard(true);
+    }
+  }, [videoUrl]);
+
   const handleResetDemo = useCallback(() => {
     setIsPlaying(false);
-    setProject(DEMO_PROJECT);
+    setProject(EMPTY_PROJECT);
     setWordHistory([]);
     setAudioPeaks(null);
     setVideoUrl((prev) => {
@@ -613,8 +702,8 @@ export default function App() {
       return null;
     });
     setVideoFile(null);
-    setCurrentTimeMs(380);
-    setShowEmptyDropCard(false);
+    setCurrentTimeMs(0);
+    setShowEmptyDropCard(true);
     setHasManualEdits(false);
     setLastNormReport(null);
     setExtractError(null);
@@ -623,9 +712,9 @@ export default function App() {
 
   const handleSelectStep = (step: StudioStepId) => {
     setActiveStep(step);
-    if (step === 'video' && !videoUrl) {
+    if (step === 'video' && !videoUrl && project.words.length === 0) {
       setShowEmptyDropCard(true);
-    } else {
+    } else if (project.words.length > 0 || videoUrl) {
       setShowEmptyDropCard(false);
     }
   };
@@ -671,6 +760,11 @@ export default function App() {
         onChangeTheme={setThemePreference}
         pinkPalette={pinkPalette}
         onChangePinkPalette={setPinkPalette}
+        customAccentHex={customAccentHex}
+        onChangeCustomAccentHex={setCustomAccentHex}
+        customUiPalettes={customUiPalettes}
+        onAddCustomUiPalette={addCustomUiPalette}
+        onDeleteCustomUiPalette={deleteCustomUiPalette}
         preflight={preflight}
         isLoadingPreflight={isLoadingPreflight}
         onRefreshPreflight={fetchPreflight}
@@ -686,7 +780,7 @@ export default function App() {
       <main className="flex flex-1 min-h-0 flex-col lg:flex-row gap-3">
         {/* Right Column (RTL): Inline Transcript QA Panel */}
         <div
-          className={`min-h-0 lg:block lg:w-[356px] lg:shrink-0 ${
+          className={`min-h-0 lg:block lg:w-[288px] xl:w-[336px] lg:shrink-0 ${
             activeStep === 'transcript' ? 'block flex-1 lg:flex-none' : 'hidden'
           }`}
         >
@@ -697,6 +791,9 @@ export default function App() {
             currentTimeMs={currentTimeMs}
             onSeek={handleSeek}
             onUpdateWord={handleUpdateWord}
+            onAddManualText={handleAddManualText}
+            onClearWords={handleClearWords}
+            onOpenFilePicker={() => filePickerRef.current?.click()}
             canUndo={wordHistory.length > 0}
             onUndo={handleUndoWords}
             onRunLocalNormalize={handleRunLocalNormalize}
@@ -720,6 +817,7 @@ export default function App() {
               setProject((p) => ({ ...p, aspectRatio: ratio }))
             }
             style={project.style}
+            onChangeStyle={handleStyleChange}
             pages={pages}
             waveformPeaks={waveformPeaks}
             currentTimeMs={currentTimeMs}
@@ -735,17 +833,13 @@ export default function App() {
             isExtracting={isExtracting}
             extractError={extractError}
             showEmptyDropCard={showEmptyDropCard}
-            onDismissEmptyCard={() => {
-              setShowEmptyDropCard(false);
-              setActiveStep('transcript');
-            }}
             onOpenFilePicker={() => filePickerRef.current?.click()}
           />
         </div>
 
         {/* Left Column (RTL): Minimal Style & Motion Inspector */}
         <div
-          className={`min-h-0 lg:block lg:w-[300px] lg:shrink-0 ${
+          className={`min-h-0 lg:block lg:w-[272px] xl:w-[296px] lg:shrink-0 ${
             activeStep === 'style' ? 'block flex-1 lg:flex-none' : 'hidden'
           }`}
         >

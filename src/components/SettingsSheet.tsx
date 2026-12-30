@@ -275,7 +275,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  بازگشت به پروژه نمونه
+                  شروع پروژه جدید (پاک‌سازی)
                 </button>
                 <span dir="ltr" className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
                   {preflight?.platform ?? 'local'}

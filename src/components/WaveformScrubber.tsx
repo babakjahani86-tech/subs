@@ -58,8 +58,8 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = React.memo(
     };
 
     return (
-      <div dir="ltr" className="flex flex-1 items-center gap-2.5 min-w-0">
-        <span className="font-mono-tabular shrink-0 text-[11px] font-medium text-[var(--text-on-stage)]">
+      <div dir="ltr" className="flex flex-1 items-center gap-2 min-w-0">
+        <span className="font-mono-tabular shrink-0 text-[11px] font-medium text-[var(--text-primary)]">
           {formatShortTime(currentTimeMs)}
         </span>
 
@@ -95,7 +95,7 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = React.memo(
               onSeek(safeDuration);
             }
           }}
-          className="group relative flex h-7 flex-1 cursor-pointer select-none items-center gap-[2px] overflow-hidden rounded-[var(--radius-control)] px-0.5 touch-none"
+          className="group relative flex h-7 min-w-[72px] flex-1 cursor-pointer select-none items-center gap-[2px] overflow-hidden rounded-[var(--radius-control)] px-0.5 touch-none"
         >
           {/* Lightweight GPU scaleY acoustic waveform bars */}
           {peaks.map((amp, idx) => {
@@ -134,7 +134,7 @@ export const WaveformScrubber: React.FC<WaveformScrubberProps> = React.memo(
           </span>
         </div>
 
-        <span className="font-mono-tabular shrink-0 text-[11px] text-[var(--text-on-stage-muted)]">
+        <span className="font-mono-tabular shrink-0 text-[11px] text-[var(--text-secondary)]">
           {formatShortTime(safeDuration)}
         </span>
       </div>

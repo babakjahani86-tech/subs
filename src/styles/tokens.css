@@ -12,8 +12,9 @@
   /* Core Surfaces — Rose Porcelain (Default Light) */
   --bg-canvas: #FDF8FA;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #F7EDF2;
-  --bg-hover: #F1E0E9;
+  --bg-subtle: #F3E5EC;
+  --bg-hover: #EBD5E1;
+  --bg-stage-surround: #F1E3EB;
   --bg-stage: #161218;
   --bg-stage-elevated: rgba(22, 18, 24, 0.88);
   --bg-popover: rgba(255, 255, 255, 0.94);
@@ -21,8 +22,8 @@
   --bg-code: #F8F0F4;
 
   /* Hairline Borders */
-  --border-subtle: rgba(136, 19, 55, 0.09);
-  --border-strong: rgba(190, 24, 93, 0.22);
+  --border-subtle: rgba(136, 19, 55, 0.14);
+  --border-strong: rgba(190, 24, 93, 0.28);
   --border-stage: rgba(253, 242, 248, 0.14);
 
   /* Typography Ink (WCAG AA+ on --bg-surface and --bg-canvas) */
@@ -37,15 +38,15 @@
   /* Palette 1 (Default): Rose Berry — Light */
   --accent-primary: #E11D74;
   --accent-primary-hover: #BE185D;
-  --accent-soft: rgba(225, 29, 116, 0.10);
-  --accent-border: rgba(225, 29, 116, 0.28);
+  --accent-soft: rgba(225, 29, 116, 0.11);
+  --accent-border: rgba(225, 29, 116, 0.34);
   --accent-secondary: #F472B6;
 
   /* Acoustic / Signal Tokens Harmonized with Pink Astryx */
   --sonic-peak: var(--accent-primary);
   --sonic-peak-soft: var(--accent-soft);
   --sonic-mid: var(--accent-secondary);
-  --sonic-mid-soft: rgba(244, 114, 182, 0.14);
+  --sonic-mid-soft: rgba(244, 114, 182, 0.16);
 
   /* Semantic Status (Always paired with explicit text/icon) */
   --status-ok: #15803D;
@@ -58,14 +59,14 @@
   --status-err-soft: rgba(220, 38, 38, 0.10);
   --status-err-border: rgba(220, 38, 38, 0.26);
 
-  /* Waveform Scrubber Tokens */
-  --wave-unplayed: rgba(253, 242, 248, 0.24);
+  /* Waveform Scrubber Tokens (High contrast on Light Porcelain transport pill) */
+  --wave-unplayed: rgba(136, 19, 55, 0.20);
   --wave-played: var(--accent-secondary);
   --wave-active: var(--accent-primary);
 
   /* Palette Picker Preview Dots (Token-only, zero hex in TSX) */
   --palette-rose-berry: #E11D74;
-  --palette-sakura: #EC4899;
+  --palette-sakura: #F472B6;
   --palette-velvet-magenta: #C026D3;
 
   /* Caption Highlight Swatches (CSS token representation for StyleInspector) */
@@ -76,12 +77,12 @@
   --swatch-lemon: #FDE047;
 
   /* Minimal Single-Level Shadows (Zero heavy blurred glow stacks) */
-  --shadow-panel: 0 1px 2px rgba(31, 18, 25, 0.04);
-  --shadow-popover: 0 12px 32px rgba(31, 18, 25, 0.14), 0 2px 6px rgba(136, 19, 55, 0.07);
-  --shadow-stage: 0 18px 40px rgba(22, 14, 19, 0.22);
-  --shadow-control: 0 1px 2px rgba(31, 18, 25, 0.08);
-  --scrollbar-thumb: rgba(136, 19, 55, 0.16);
-  --scrollbar-thumb-hover: rgba(190, 24, 93, 0.32);
+  --shadow-panel: 0 1px 3px rgba(31, 18, 25, 0.06), 0 1px 2px rgba(136, 19, 55, 0.04);
+  --shadow-popover: 0 12px 32px rgba(31, 18, 25, 0.14), 0 2px 6px rgba(136, 19, 55, 0.08);
+  --shadow-stage: 0 16px 36px rgba(31, 18, 25, 0.18);
+  --shadow-control: 0 1px 3px rgba(31, 18, 25, 0.12);
+  --scrollbar-thumb: rgba(136, 19, 55, 0.18);
+  --scrollbar-thumb-hover: rgba(190, 24, 93, 0.34);
 
   /* 4px Spatial Scale */
   --space-1: 4px;
@@ -107,22 +108,20 @@
 }
 
 /* Palette 2: Sakura — Light */
-[data-theme='light'][data-pink-palette='sakura'],
-:root[data-pink-palette='sakura'] {
+[data-theme='light'][data-pink-palette='sakura'] {
   --accent-primary: #EC4899;
   --accent-primary-hover: #DB2777;
-  --accent-soft: rgba(236, 72, 153, 0.11);
-  --accent-border: rgba(236, 72, 153, 0.30);
+  --accent-soft: rgba(236, 72, 153, 0.12);
+  --accent-border: rgba(236, 72, 153, 0.36);
   --accent-secondary: #F9A8D4;
 }
 
 /* Palette 3: Velvet Magenta — Light */
-[data-theme='light'][data-pink-palette='velvet-magenta'],
-:root[data-pink-palette='velvet-magenta'] {
+[data-theme='light'][data-pink-palette='velvet-magenta'] {
   --accent-primary: #C026D3;
   --accent-primary-hover: #A21CAF;
-  --accent-soft: rgba(192, 38, 211, 0.10);
-  --accent-border: rgba(192, 38, 211, 0.28);
+  --accent-soft: rgba(192, 38, 211, 0.11);
+  --accent-border: rgba(192, 38, 211, 0.34);
   --accent-secondary: #E879F9;
 }
 
@@ -134,6 +133,7 @@
   --bg-surface: #181117;
   --bg-subtle: #231822;
   --bg-hover: #2E202C;
+  --bg-stage-surround: #0B070B;
   --bg-stage: #090609;
   --bg-stage-elevated: rgba(24, 17, 23, 0.90);
   --bg-popover: rgba(24, 17, 23, 0.95);
@@ -141,8 +141,8 @@
   --bg-code: #140D13;
 
   /* Hairline Borders */
-  --border-subtle: rgba(244, 114, 182, 0.12);
-  --border-strong: rgba(244, 114, 182, 0.28);
+  --border-subtle: rgba(244, 114, 182, 0.14);
+  --border-strong: rgba(244, 114, 182, 0.30);
   --border-stage: rgba(244, 114, 182, 0.16);
 
   /* Typography Ink (WCAG AA+ with optical legibility on dark surfaces) */
@@ -158,7 +158,7 @@
   --accent-primary: #F43F8E;
   --accent-primary-hover: #FB60A3;
   --accent-soft: rgba(244, 63, 142, 0.18);
-  --accent-border: rgba(244, 63, 142, 0.38);
+  --accent-border: rgba(244, 63, 142, 0.40);
   --accent-secondary: #F9A8D4;
 
   /* Acoustic / Signal Tokens */
@@ -179,7 +179,7 @@
   --status-err-border: rgba(248, 113, 113, 0.32);
 
   /* Waveform Scrubber Tokens */
-  --wave-unplayed: rgba(253, 242, 248, 0.22);
+  --wave-unplayed: rgba(253, 242, 248, 0.24);
   --wave-played: var(--accent-secondary);
   --wave-active: var(--accent-primary);
 
@@ -199,7 +199,7 @@
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.60), 0 2px 8px rgba(0, 0, 0, 0.34);
   --shadow-stage: 0 20px 44px rgba(0, 0, 0, 0.56);
-  --shadow-control: 0 1px 3px rgba(0, 0, 0, 0.38);
+  --shadow-control: 0 1px 3px rgba(0, 0, 0, 0.42);
   --scrollbar-thumb: rgba(244, 114, 182, 0.20);
   --scrollbar-thumb-hover: rgba(244, 114, 182, 0.36);
 
@@ -212,7 +212,7 @@
   --accent-primary: #F472B6;
   --accent-primary-hover: #F9A8D4;
   --accent-soft: rgba(244, 114, 182, 0.18);
-  --accent-border: rgba(244, 114, 182, 0.38);
+  --accent-border: rgba(244, 114, 182, 0.40);
   --accent-secondary: #FBCFE8;
   --text-on-accent: #181117;
 }
@@ -222,7 +222,7 @@
   --accent-primary: #E879F9;
   --accent-primary-hover: #F0ABFC;
   --accent-soft: rgba(232, 121, 249, 0.18);
-  --accent-border: rgba(232, 121, 249, 0.38);
+  --accent-border: rgba(232, 121, 249, 0.40);
   --accent-secondary: #F5D0FE;
   --text-on-accent: #181117;
 }

@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { AudioLines, CheckCircle2, Download, Settings } from 'lucide-react';
-import type { LocalPreflightStatus, PipelineConfig } from '../types/subtitle';
+import type { CustomUiPalette, LocalPreflightStatus, PipelineConfig } from '../types/subtitle';
 import type { PinkPaletteId, ThemePreference } from '../utils/theme';
 import { SystemStatusPopover } from './SystemStatusPopover';
 import { ThemeToggle } from './ThemeToggle';
@@ -18,6 +18,11 @@ interface TopNavProps {
   onChangeTheme: (next: ThemePreference) => void;
   pinkPalette: PinkPaletteId;
   onChangePinkPalette: (next: PinkPaletteId) => void;
+  customAccentHex: string;
+  onChangeCustomAccentHex: (hex: string) => void;
+  customUiPalettes: CustomUiPalette[];
+  onAddCustomUiPalette: (name: string, hex: string) => void;
+  onDeleteCustomUiPalette: (id: string) => void;
   preflight: LocalPreflightStatus | null;
   isLoadingPreflight: boolean;
   onRefreshPreflight: () => void;
@@ -44,6 +49,11 @@ export const TopNav: React.FC<TopNavProps> = ({
   onChangeTheme,
   pinkPalette,
   onChangePinkPalette,
+  customAccentHex,
+  onChangeCustomAccentHex,
+  customUiPalettes,
+  onAddCustomUiPalette,
+  onDeleteCustomUiPalette,
   preflight,
   isLoadingPreflight,
   onRefreshPreflight,
@@ -102,9 +112,17 @@ export const TopNav: React.FC<TopNavProps> = ({
           })}
         </nav>
 
-        {/* Left Zone (RTL): Pink Palette Picker + Theme Toggle + Status Popover + Settings + Export CTA */}
+        {/* Left Zone (RTL): Palette Picker + Theme Toggle + Status Popover + Settings + Export CTA */}
         <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <PinkPalettePicker palette={pinkPalette} onChange={onChangePinkPalette} />
+          <PinkPalettePicker
+            palette={pinkPalette}
+            onChange={onChangePinkPalette}
+            customAccentHex={customAccentHex}
+            onChangeCustomAccentHex={onChangeCustomAccentHex}
+            customUiPalettes={customUiPalettes}
+            onAddCustomUiPalette={onAddCustomUiPalette}
+            onDeleteCustomUiPalette={onDeleteCustomUiPalette}
+          />
           <ThemeToggle preference={themePreference} onChange={onChangeTheme} />
 
           <button

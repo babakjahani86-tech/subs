@@ -154,7 +154,24 @@ export function exportASS(
 ): string {
   const primary = hexToAssColor(style.activeColor);
   const secondary = hexToAssColor(style.textColor);
-  const marginV = Math.round(((100 - style.verticalPosition) / 100) * resolution.height);
+  const outlineCol = hexToAssColor(style.strokeColor || '#070A10');
+  const shadowColRaw = hexToAssColor(style.shadowColor || '#000000');
+  const backCol = shadowColRaw.replace('&H00', style.shadowPreset === 'backdrop' ? '&H40' : '&H80');
+  const borderStyle = style.shadowPreset === 'backdrop' || style.preset === 'editorial-clean' ? 3 : 1;
+  const shadowDepth =
+    style.shadowPreset === 'none'
+      ? 0
+      : Math.max(1, Math.round((style.shadowOffsetY ?? 4) * 0.6));
+  const spacing = Number((style.letterSpacing ?? 0).toFixed(1));
+  const horizPct = style.horizontalPosition ?? 50;
+  const vertPct = style.verticalPosition ?? 74;
+  const posX = Math.round((horizPct / 100) * resolution.width);
+  const posY = Math.round((vertPct / 100) * resolution.height);
+  const marginV = Math.round(((100 - vertPct) / 100) * resolution.height);
+  const sideMargin = Math.max(
+    24,
+    Math.round(((100 - (style.boxMaxWidthPct ?? 84)) / 200) * resolution.width)
+  );
   const safeFontFamily =
     style.fontFamily
       .replace(/[\r\n\u0000,;{}]/g, ' ')
@@ -171,10 +188,12 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: KineticFa,${safeFontFamily},${style.fontSize},${primary},${secondary},&H00080A0F,&H80000000,-1,0,0,0,100,100,0,0,1,${style.strokeWidth},2,2,48,48,${marginV},178
+Style: KineticFa,${safeFontFamily},${style.fontSize},${primary},${secondary},${outlineCol},${backCol},-1,0,0,0,100,100,${spacing},0,${borderStyle},${style.strokeWidth},${shadowDepth},5,${sideMargin},${sideMargin},${marginV},178
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text`;
+
+  const posTag = `{\\an5\\pos(${posX},${posY})}`;
 
   const lines = pages.map((page) => {
     const start = formatAssTime(page.startMs);
@@ -186,10 +205,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text`
         return `{\\kf${durCs}}${w.text}`;
       })
       .join(' ');
-    return `Dialogue: 0,${start},${end},KineticFa,,0,0,0,,\\u202B${karaokeBody}\\u202C`.replace(
-      '\\u202B',
-      '\u202B'
-    ).replace('\\u202C', '\u202C');
+    return `Dialogue: 0,${start},${end},KineticFa,,0,0,0,,${posTag}\u202B${karaokeBody}\u202C`;
   });
 
   return `${header}\n${lines.join('\n')}\n`;

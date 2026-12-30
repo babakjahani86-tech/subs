@@ -38,7 +38,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ preference, onChange }
             onClick={() => onChange(id)}
             className={`inline-flex h-6.5 w-6.5 items-center justify-center rounded-[var(--radius-pill)] transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] active:scale-95 ${
               active
-                ? 'sonic-segment-active text-[var(--text-primary)]'
+                ? 'sonic-segment-active'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >

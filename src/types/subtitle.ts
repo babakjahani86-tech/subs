@@ -40,17 +40,46 @@ export interface CaptionPage {
   hasOverflowWarning: boolean;
 }
 
+export type ShadowPresetId = 'none' | 'soft' | 'hard' | 'glow' | 'backdrop';
+
+export interface CustomCaptionPalette {
+  id: string;
+  name: string;
+  textColor: string;
+  activeColor: string;
+  emphasisColor: string;
+  strokeColor: string;
+  shadowColor: string;
+}
+
+export interface CustomUiPalette {
+  id: string;
+  name: string;
+  accentHex: string;
+}
+
 export interface MotionStyleConfig {
   preset: MotionPresetId;
   fontFamily: string;
   customFontId?: string;
   fontSize: number;
-  verticalPosition: number; // 0-100 percentage from top
+  horizontalPosition: number; // 12-88 percentage from left (50 = centered)
+  verticalPosition: number; // 10-90 percentage from top
+  boxMaxWidthPct: number; // 40-96 percentage of stage width
   textColor: string;
   activeColor: string;
   emphasisColor: string;
   boxColor: string;
   strokeWidth: number;
+  strokeColor: string;
+  shadowPreset: ShadowPresetId;
+  shadowColor: string;
+  shadowBlur: number; // 0-36 px
+  shadowOffsetY: number; // 0-20 px
+  boxRadius: number; // 0-28 px
+  boxOpacity: number; // 0-100 %
+  letterSpacing: number; // -2 to 10 px
+  lineHeight: number; // 1.1 to 2.0
   activeScale: number;
   maxWordsPerPage: number;
   maxCharsPerPage: number;

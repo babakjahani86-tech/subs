@@ -43,18 +43,38 @@ export const DEFAULT_STYLE_CONFIG: MotionStyleConfig = {
   preset: 'kinetic-box',
   fontFamily: 'Vazirmatn',
   fontSize: 64,
+  horizontalPosition: 50,
   verticalPosition: 74,
+  boxMaxWidthPct: 84,
   textColor: '#FDF2F8',
   activeColor: '#F472B6',
   emphasisColor: '#F43F8E',
   boxColor: '#F472B6',
   strokeWidth: 3,
+  strokeColor: '#070A10',
+  shadowPreset: 'soft',
+  shadowColor: '#000000',
+  shadowBlur: 12,
+  shadowOffsetY: 4,
+  boxRadius: 10,
+  boxOpacity: 100,
+  letterSpacing: 0,
+  lineHeight: 1.52,
   activeScale: 1.14,
   maxWordsPerPage: 3,
   maxCharsPerPage: 22,
   pauseSplitMs: 420,
   showSafeZones: true,
   fps: 30,
+};
+
+export const EMPTY_PROJECT: ProjectState = {
+  title: 'پروژه جدید',
+  aspectRatio: '9:16',
+  durationMs: 10000,
+  lastNormalizedAt: null,
+  style: DEFAULT_STYLE_CONFIG,
+  words: [],
 };
 
 export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
@@ -71,9 +91,8 @@ export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
 };
 
 /**
- * Deterministic demo Persian project grounded in the user's ROG Strix G16 (G614JU) workflow.
- * Intentionally includes 3 raw ASR imperfections (Arabic ي / missing ZWNJ) so the user can
- * immediately experience the 1-click Hazm QA Gate normalization!
+ * Deterministic fixture retained for automated waveform & normalizer unit tests.
+ * The live studio launches clean with EMPTY_PROJECT (no pre-filled demo text).
  */
 export const DEMO_PROJECT: ProjectState = {
   title: 'ریلز تست پایپ‌لاین لوکال G614JU',
