@@ -318,9 +318,18 @@ export const WordQAEditor: React.FC<WordQAEditorProps> = ({
               );
             })}
 
-            {lastReport && lastReport.wordsChanged > 0 && (
-              <p className="px-2 pt-1 text-[11px] font-medium text-[var(--status-ok)]">
-                {lastReport.wordsChanged} واژه فارسی و نیم‌فاصله با موفقیت اصلاح شد.
+            {lastReport && (
+              <p
+                data-testid="normalize-feedback"
+                className={`px-2 pt-1 text-[11px] font-medium ${
+                  lastReport.wordsChanged > 0
+                    ? 'text-[var(--status-ok)]'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                {lastReport.wordsChanged > 0
+                  ? `${lastReport.wordsChanged} واژه فارسی و نیم‌فاصله با موفقیت اصلاح شد.`
+                  : 'متن کاملاً استاندارد است و موردی برای اصلاح پیدا نشد.'}
               </p>
             )}
 

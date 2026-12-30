@@ -409,28 +409,19 @@ export default function App() {
   }, []);
 
   const handleRunLocalNormalize = useCallback((): NormalizationReport => {
-    let computedReport: NormalizationReport = {
-      wordsChanged: 0,
-      arabicCharsFixed: 0,
-      zwnjFixed: 0,
-      bidiIssuesFound: 0,
-    };
-    setProject((prev) => {
-      const { words, report } = normalizeWordTokens(prev.words);
-      computedReport = report;
-      if (report.wordsChanged > 0) {
-        setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
-      }
-      return {
-        ...prev,
-        words,
-        lastNormalizedAt: new Date().toISOString(),
-      };
-    });
-    setLastNormReport(computedReport);
+    const { words, report } = normalizeWordTokens(project.words);
+    if (report.wordsChanged > 0) {
+      setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), project.words]);
+    }
+    setProject((prev) => ({
+      ...prev,
+      words,
+      lastNormalizedAt: new Date().toISOString(),
+    }));
+    setLastNormReport(report);
     setRealignError(null);
-    return computedReport;
-  }, []);
+    return report;
+  }, [project.words]);
 
   const handleRunRealign = useCallback(async () => {
     setIsRealigning(true);

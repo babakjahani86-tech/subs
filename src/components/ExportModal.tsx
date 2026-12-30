@@ -359,26 +359,29 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <div className="flex items-center gap-3">
             <button
               type="button"
+              disabled={words.length === 0}
               onClick={() => downloadTextFile(`${safeSlug}.srt`, srtText, 'text/plain;charset=utf-8')}
-              className="font-mono-tabular font-medium hover:text-[var(--accent-primary)]"
+              className="font-mono-tabular font-medium hover:text-[var(--accent-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               SRT
             </button>
             <span aria-hidden="true">·</span>
             <button
               type="button"
+              disabled={words.length === 0}
               onClick={() =>
                 downloadTextFile(`${safeSlug}.captions.json`, remotionJson, 'application/json;charset=utf-8')
               }
-              className="font-mono-tabular font-medium hover:text-[var(--accent-primary)]"
+              className="font-mono-tabular font-medium hover:text-[var(--accent-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               JSON
             </button>
             <span aria-hidden="true">·</span>
             <button
               type="button"
+              disabled={words.length === 0}
               onClick={() => downloadTextFile(`${safeSlug}.ass`, assText, 'text/plain;charset=utf-8')}
-              className="font-mono-tabular font-medium hover:text-[var(--accent-primary)]"
+              className="font-mono-tabular font-medium hover:text-[var(--accent-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               ASS
             </button>

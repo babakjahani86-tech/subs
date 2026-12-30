@@ -9,7 +9,7 @@ import {
   saveCustomUiPalettes,
 } from './colorUtils';
 
-export type ThemePreference = 'light' | 'dark' | 'system';
+export type ThemePreference = 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 export type PinkPaletteId = 'rose-berry' | 'sakura' | 'velvet-magenta' | 'custom';
 
@@ -31,18 +31,13 @@ const OVERRIDE_CSS_PROPS = [
 
 export function resolveTheme(
   preference: ThemePreference,
-  systemPrefersDark: boolean
+  _systemPrefersDark = false
 ): ResolvedTheme {
-  if (preference === 'system') {
-    return systemPrefersDark ? 'dark' : 'light';
-  }
-  return preference;
+  return preference === 'dark' ? 'dark' : 'light';
 }
 
 export function cycleThemePreference(current: ThemePreference): ThemePreference {
-  if (current === 'light') return 'dark';
-  if (current === 'dark') return 'system';
-  return 'light';
+  return current === 'light' ? 'dark' : 'light';
 }
 
 export function normalizePinkPalette(raw: string | null | undefined): PinkPaletteId {
@@ -58,17 +53,14 @@ export function normalizePinkPalette(raw: string | null | undefined): PinkPalett
 }
 
 export function getSystemPrefersDark(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return false;
 }
 
 export function readStoredThemePreference(): ThemePreference {
   if (typeof window === 'undefined') return 'light';
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    if (raw === 'light' || raw === 'dark' || raw === 'system') {
+    if (raw === 'light' || raw === 'dark') {
       return raw;
     }
   } catch {
@@ -96,11 +88,11 @@ export function readStoredCustomAccentHex(): string {
 }
 
 export function applyThemeToDocument(preference: ThemePreference): ResolvedTheme {
-  const resolved = resolveTheme(preference, getSystemPrefersDark());
+  const resolved = resolveTheme(preference);
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
     root.dataset.theme = resolved;
-    root.dataset.themePref = preference;
+    root.dataset.themePref = resolved;
     root.classList.toggle('dark', resolved === 'dark');
     root.style.colorScheme = resolved;
   }
@@ -227,15 +219,6 @@ export function useTheme() {
 
   useEffect(() => {
     setResolved(applyThemeToDocument(preference));
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => {
-      if (preference === 'system') {
-        setResolved(applyThemeToDocument('system'));
-      }
-    };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
   }, [preference]);
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import type { ThemePreference } from '../utils/theme';
 
 interface ThemeToggleProps {
@@ -12,18 +12,17 @@ const OPTIONS: Array<{
   label: string;
   Icon: React.FC<{ className?: string }>;
 }> = [
-  { id: 'light', label: 'حالت روشن (Daylight Studio)', Icon: Sun },
-  { id: 'dark', label: 'حالت تاریک (Midnight Studio)', Icon: Moon },
-  { id: 'system', label: 'هماهنگ با سیستم‌عامل', Icon: Monitor },
+  { id: 'light', label: 'حالت روشن (لایت مود)', Icon: Sun },
+  { id: 'dark', label: 'حالت تاریک (دارک مود)', Icon: Moon },
 ];
 
 export const ThemeToggle: React.FC<ThemeToggleProps> = ({ preference, onChange }) => {
   return (
     <div
       role="group"
-      aria-label="انتخاب تم ظاهری (Ctrl+Shift+T)"
+      aria-label="انتخاب حالت روشن یا تاریک (Ctrl+Shift+T)"
       data-testid="theme-toggle-group"
-      title="تغییر تم روشن / تاریک / سیستم (Ctrl+Shift+T)"
+      title="تغییر بین حالت روشن و تاریک (Ctrl+Shift+T)"
       className="inline-flex h-8 shrink-0 items-center rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5"
     >
       {OPTIONS.map(({ id, label, Icon }) => {

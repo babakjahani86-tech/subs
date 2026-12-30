@@ -216,6 +216,29 @@ export function normalizeWordTokens(words: WordToken[]): {
         i += 1;
         continue;
       }
+
+      // Merge split plural/comparative suffixes: e.g. "کلمه" + "ها" -> "کلمه‌ها", "زیبا" + "تر" -> "زیباتر"
+      const nextTrim = next.text.trim();
+      if (
+        /^[\u0600-\u06FF]{2,}$/.test(trimmed) &&
+        /^(?:ها(?:ی(?:ی|ش|ت|م|شان|تان|مان)?|ش|ت|م)?|تر(?:ین)?)[.!؟،؛]?$/.test(nextTrim)
+      ) {
+        const combinedSuffix = `${trimmed}${ZWNJ}${nextTrim}`;
+        const norm = normalizePersianText(combinedSuffix);
+        merged.push({
+          id: current.id,
+          text: norm.text,
+          startMs: current.startMs,
+          endMs: next.endMs,
+          confidence: Math.min(current.confidence, next.confidence),
+          highlight: Boolean(current.highlight || next.highlight),
+        });
+        wordsChanged += 1;
+        zwnjFixed += 1 + norm.zwnjFixed;
+        arabicCharsFixed += norm.arabicFixed;
+        i += 1;
+        continue;
+      }
     }
 
     const norm = normalizePersianText(current.text);

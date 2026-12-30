@@ -127,18 +127,16 @@ test('Pink Astryx tokens.css defines Rose Porcelain (light), Velvet Rose (dark),
 });
 
 test('pure theme resolution, cycling, and pink palette normalization work deterministically', () => {
-  assert.equal(resolveTheme('light', true), 'light');
-  assert.equal(resolveTheme('dark', false), 'dark');
-  assert.equal(resolveTheme('system', true), 'dark');
-  assert.equal(resolveTheme('system', false), 'light');
+  assert.equal(resolveTheme('light'), 'light');
+  assert.equal(resolveTheme('dark'), 'dark');
 
   assert.equal(cycleThemePreference('light'), 'dark');
-  assert.equal(cycleThemePreference('dark'), 'system');
-  assert.equal(cycleThemePreference('system'), 'light');
+  assert.equal(cycleThemePreference('dark'), 'light');
 
   assert.equal(normalizePinkPalette('rose-berry'), 'rose-berry');
   assert.equal(normalizePinkPalette('sakura'), 'sakura');
   assert.equal(normalizePinkPalette('velvet-magenta'), 'velvet-magenta');
+  assert.equal(normalizePinkPalette('custom'), 'custom');
   assert.equal(normalizePinkPalette('invalid'), 'rose-berry');
 });
 

@@ -898,6 +898,27 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
                   className="sonic-slider w-full"
                 />
               </div>
+
+              <div className="space-y-1 px-0.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <label htmlFor="slider-letter-spacing" className="text-[var(--text-secondary)]">
+                    فاصله حروف
+                  </label>
+                  <span dir="ltr" className="font-mono-tabular text-[11px] font-medium text-[var(--text-primary)]">
+                    {style.letterSpacing ?? 0}px
+                  </span>
+                </div>
+                <input
+                  id="slider-letter-spacing"
+                  type="range"
+                  min={-2}
+                  max={8}
+                  step={0.5}
+                  value={style.letterSpacing ?? 0}
+                  onChange={(e) => onChangeStyle({ letterSpacing: Number(e.target.value) })}
+                  className="sonic-slider w-full"
+                />
+              </div>
             </div>
           </div>
         )}
