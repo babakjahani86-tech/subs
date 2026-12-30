@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { RefreshCw, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import type { LocalPreflightStatus, PipelineConfig } from '../types/subtitle';
 import { analyzePipelineBudget } from '../utils/vramBudget';
 
@@ -12,6 +12,7 @@ interface SystemStatusPopoverProps {
   onRefreshPreflight: () => void;
   pipelineConfig: PipelineConfig;
   onOpenSettings: () => void;
+  onOpenSetupWizard: () => void;
 }
 
 export const SystemStatusPopover: React.FC<SystemStatusPopoverProps> = ({
@@ -23,6 +24,7 @@ export const SystemStatusPopover: React.FC<SystemStatusPopoverProps> = ({
   onRefreshPreflight,
   pipelineConfig,
   onOpenSettings,
+  onOpenSetupWizard,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const budget = useMemo(() => analyzePipelineBudget(pipelineConfig), [pipelineConfig]);
@@ -160,17 +162,32 @@ export const SystemStatusPopover: React.FC<SystemStatusPopoverProps> = ({
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          onClose();
-          onOpenSettings();
-        }}
-        className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/[0.07] py-2 text-[12px] font-medium text-[#F5F5F7] transition-colors hover:bg-white/[0.12]"
-      >
-        <SlidersHorizontal className="h-3.5 w-3.5 opacity-75" />
-        تنظیمات پیشرفته و اسکریپت‌ها
-      </button>
+      <div className="mt-4 space-y-2">
+        <button
+          type="button"
+          data-testid="open-setup-wizard-btn"
+          onClick={() => {
+            onClose();
+            onOpenSetupWizard();
+          }}
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0A84FF]/18 border border-[#0A84FF]/30 py-2 text-[12px] font-medium text-[#F5F5F7] transition-colors hover:bg-[#0A84FF]/28"
+        >
+          <ShieldCheck className="h-3.5 w-3.5 text-[#0A84FF]" />
+          جادوگر نصب و ۵ تست خودکار
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onOpenSettings();
+          }}
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/[0.07] py-2 text-[12px] font-medium text-[#F5F5F7] transition-colors hover:bg-white/[0.12]"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5 opacity-75" />
+          تنظیمات پیشرفته و اسکریپت‌ها
+        </button>
+      </div>
     </div>
   );
 };

@@ -173,3 +173,49 @@ export interface ServerRenderResult {
   durationMs: number;
 }
 
+export type SelfTestStatus = 'pass' | 'warn' | 'fail';
+
+export interface SelfTestGateResult {
+  id:
+    | 'torch-cuda-cudnn'
+    | 'ffmpeg-nvenc-libass'
+    | 'vram-guard'
+    | 'local-api-health'
+    | 'remotion-frame-render';
+  title: string;
+  status: SelfTestStatus;
+  durationMs: number;
+  detail: string;
+}
+
+export interface SelfTestReport {
+  ranAt: string;
+  allPassed: boolean;
+  passedCount: number;
+  totalCount: number;
+  gates: SelfTestGateResult[];
+}
+
+export interface RuntimeToolItem {
+  id: string;
+  name: string;
+  installed: boolean;
+  isolated: boolean;
+  version: string;
+  path: string;
+  sizeHint: string;
+  sha256Verified: boolean;
+  downloadUrl: string;
+}
+
+export interface RuntimeProvisionStatus {
+  runtimeDir: string;
+  diskFreeGb: number;
+  diskEnough: boolean;
+  offlineFontsReady: boolean;
+  proxyConfigured: string;
+  hfEndpoint: string;
+  tools: RuntimeToolItem[];
+}
+
+

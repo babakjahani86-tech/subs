@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "minDiskFreeGb": 12,
+  "allowedHosts": [
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "nodejs.org",
+    "download.pytorch.org",
+    "pypi.org",
+    "files.pythonhosted.org",
+    "huggingface.co",
+    "hf-mirror.com",
+    "registry.npmjs.org"
+  ],
+  "components": {
+    "uv": {
+      "name": "uv (Python & venv manager)",
+      "platform": "win32-x64",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.6.14/uv-x86_64-pc-windows-msvc.zip",
+      "sha256Url": "https://github.com/astral-sh/uv/releases/download/0.6.14/uv-x86_64-pc-windows-msvc.zip.sha256",
+      "targetDir": "runtime/uv",
+      "binaryRelPath": "runtime/uv/uv.exe",
+      "sizeMb": 14
+    },
+    "node": {
+      "name": "Node.js 22 LTS Portable",
+      "platform": "win32-x64",
+      "url": "https://nodejs.org/dist/v22.14.0/node-v22.14.0-win-x64.zip",
+      "sha256Url": "https://nodejs.org/dist/v22.14.0/SHASUMS256.txt",
+      "sha256Filename": "node-v22.14.0-win-x64.zip",
+      "targetDir": "runtime/node",
+      "binaryRelPath": "runtime/node/node.exe",
+      "sizeMb": 32
+    },
+    "ffmpeg": {
+      "name": "FFmpeg GPL Full Build (NVENC + libass)",
+      "platform": "win32-x64",
+      "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
+      "sha256Url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/checksums.sha256",
+      "sha256Filename": "ffmpeg-master-latest-win64-gpl.zip",
+      "targetDir": "runtime/ffmpeg",
+      "binaryRelPath": "runtime/ffmpeg/bin/ffmpeg.exe",
+      "sizeMb": 110
+    },
+    "python": {
+      "name": "Python 3.11 + PyTorch CUDA 12.8 + WhisperX",
+      "pythonVersion": "3.11",
+      "cudaIndexUrl": "https://download.pytorch.org/whl/cu128",
+      "venvDir": "asr-engine/.venv",
+      "sizeMb": 2800
+    },
+    "models": {
+      "name": "Persian Offline AI Models (faster-whisper large-v3 + wav2vec2-persian + silero-vad)",
+      "cacheDir": "runtime/models",
+      "defaultHfEndpoint": "https://huggingface.co",
+      "repos": [
+        "Systran/faster-whisper-large-v3",
+        "jonatasgrosman/wav2vec2-large-xlsr-53-persian"
+      ],
+      "sizeMb": 4500
+    }
+  }
+}

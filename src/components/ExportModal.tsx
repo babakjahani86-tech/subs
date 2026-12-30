@@ -22,6 +22,7 @@ import {
   exportRemotionJSON,
   exportSRT,
 } from '../utils/captionChunker';
+import { apiFetch } from '../utils/apiClient';
 
 interface ExportModalProps {
   open: boolean;
@@ -83,6 +84,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onRenderStateChange,
 }) => {
   const [isRendering, setIsRendering] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
   const [stageIdx, setStageIdx] = useState(0);
   const [progressPct, setProgressPct] = useState(0);
   const [renderError, setRenderError] = useState<string | null>(null);
@@ -144,7 +146,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         videoExt = videoFile.name.split('.').pop()?.toLowerCase() || 'mp4';
       }
 
-      const res = await fetch('/api/local/render', {
+      const res = await apiFetch('/api/local/render', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -174,6 +176,28 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     } finally {
       setIsRendering(false);
       onRenderStateChange?.(false);
+    }
+  };
+
+  const handleDownloadMp4 = async () => {
+    if (!result) return;
+    setIsDownloading(true);
+    try {
+      const res = await apiFetch(result.downloadUrl);
+      if (!res.ok) {
+        throw new Error('خطا در دانلود فایل خروجی از سرور محلی');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeSlug}.mp4`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (err) {
+      setRenderError(err instanceof Error ? err.message : 'خطا در دانلود فایل ویدیو');
+    } finally {
+      setIsDownloading(false);
     }
   };
 
@@ -291,14 +315,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         {/* Primary Action Button */}
         <div className="mt-5 flex flex-col gap-2.5">
           {result ? (
-            <a
-              href={result.downloadUrl}
-              download={`${safeSlug}.mp4`}
-              className="liquid-accent-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[13px] font-medium text-white transition-all active:scale-[0.98]"
+            <button
+              type="button"
+              disabled={isDownloading}
+              onClick={handleDownloadMp4}
+              data-testid="download-mp4-btn"
+              className="liquid-accent-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[13px] font-medium text-white transition-all active:scale-[0.98] disabled:opacity-50"
             >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              دانلود فایل ویدیو (MP4)
-            </a>
+              {isDownloading ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="h-4 w-4" aria-hidden="true" />
+              )}
+              {isDownloading ? 'در حال آماده‌سازی فایل...' : 'دانلود فایل ویدیو (MP4)'}
+            </button>
           ) : (
             <button
               type="button"

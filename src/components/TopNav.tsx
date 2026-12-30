@@ -17,6 +17,7 @@ interface TopNavProps {
   isBusy: boolean;
   busyLabel?: string;
   onOpenSettings: () => void;
+  onOpenSetupWizard: () => void;
   onOpenExport: () => void;
 }
 
@@ -38,6 +39,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   isBusy,
   busyLabel,
   onOpenSettings,
+  onOpenSetupWizard,
   onOpenExport,
 }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -139,6 +141,7 @@ export const TopNav: React.FC<TopNavProps> = ({
             onRefreshPreflight={onRefreshPreflight}
             pipelineConfig={pipelineConfig}
             onOpenSettings={onOpenSettings}
+            onOpenSetupWizard={onOpenSetupWizard}
           />
         </div>
       </div>

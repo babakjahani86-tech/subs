@@ -26,6 +26,8 @@ import { StyleInspector } from './components/StyleInspector';
 import { WordQAEditor } from './components/WordQAEditor';
 import { ExportModal } from './components/ExportModal';
 import { SettingsSheet } from './components/SettingsSheet';
+import { SetupWizardModal } from './components/SetupWizardModal';
+import { apiFetch } from './utils/apiClient';
 
 const STORAGE_PROJECT_KEY = 'kinetic_persian_studio_project_v1';
 const STORAGE_PIPELINE_KEY = 'kinetic_persian_studio_pipeline_v1';
@@ -61,6 +63,12 @@ export default function App() {
   const [pipelineConfig, setPipelineConfig] = useState<PipelineConfig>(loadInitialPipeline);
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [setupWizardOpen, setSetupWizardOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autostart') === '1') return false;
+    return params.get('setup') === '1';
+  });
   const [isExportRendering, setIsExportRendering] = useState(false);
 
   // Playback & media state
@@ -84,7 +92,7 @@ export default function App() {
   const fetchPreflight = useCallback(async () => {
     setIsLoadingPreflight(true);
     try {
-      const res = await fetch('/api/system/preflight');
+      const res = await apiFetch('/api/system/preflight');
       if (res.ok) {
         const data = (await res.json()) as LocalPreflightStatus;
         setPreflight(data);
@@ -186,7 +194,7 @@ export default function App() {
   // Space to play/pause when not typing
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (exportOpen || settingsOpen) return;
+      if (exportOpen || settingsOpen || setupWizardOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -203,7 +211,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [exportOpen, settingsOpen]);
+  }, [exportOpen, settingsOpen, setupWizardOpen]);
 
   const handleSeek = useCallback(
     (ms: number) => {
@@ -257,7 +265,7 @@ export default function App() {
     setIsRealigning(true);
     setRealignError(null);
     try {
-      const res = await fetch('/api/normalize-persian', {
+      const res = await apiFetch('/api/normalize-persian', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ words: project.words }),
@@ -342,7 +350,7 @@ export default function App() {
             durationMs: extracted.durationMs,
           };
 
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -516,6 +524,7 @@ export default function App() {
         isBusy={isBusy}
         busyLabel={busyLabel}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSetupWizard={() => setSetupWizardOpen(true)}
         onOpenExport={() => setExportOpen(true)}
       />
 
@@ -623,6 +632,13 @@ export default function App() {
           setPipelineConfig((prev) => ({ ...prev, renderEngine }))
         }
         onRenderStateChange={setIsExportRendering}
+      />
+      {/* Section 6: Liquid Glass Auto-Setup & 5-Gate Self-Test Wizard */}
+      <SetupWizardModal
+        open={setupWizardOpen}
+        onClose={() => setSetupWizardOpen(false)}
+        preflight={preflight}
+        onRefreshPreflight={fetchPreflight}
       />
     </div>
   );

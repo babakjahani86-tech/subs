@@ -27,14 +27,25 @@
 │   ├── persian-rtl-captions/SKILL.md
 │   ├── vram-6gb-orchestrator/SKILL.md
 │   └── g614ju-render-profile/SKILL.md
-├── scripts/                      # اسکریپت‌های چک سخت‌افزار و نصب خودکار
+├── desktop/                      # پوسته دسکتاپ امن Electron (KineticStudio.exe) و Provisioner ایزوله
+│   ├── main.mjs                  # پورت آزاد 127.0.0.1، توکن ۲۵۶ بیتی، CSP/Sandbox و بستن درخت پروسس‌ها
+│   ├── preload.cjs               # پل حداقلی contextBridge بدون دسترسی Node.js
+│   ├── provisioner.mjs           # دانلودر ایزوله با Resume، پروکسی، آینه HF و تایید SHA-256
+│   ├── runtime-manifest.json     # فهرست رسمی HTTPS و SHA-256 ابزارهای runtime/
+│   ├── electron-builder.json     # تنظیمات بیلد خروجی dist-installer/KineticStudio-Setup.exe
+│   └── package.json
+├── installer/                    # نصب‌کننده ویندوز NSIS
+│   └── kinetic-studio.nsi        # نصب بدون Admin در %LOCALAPPDATA%\KineticStudio + ساخت uninstall.exe
+├── public/fonts/                 # فونت‌های ۱۰۰٪ آفلاین فارسی (.woff2: Vazirmatn, Lalezar, JetBrains Mono)
+├── scripts/                      # اسکریپت‌های چک سخت‌افزار، نصب و بیلد .exe
+│   ├── build-exe.mjs             # بیلد کامل dist/ + dist-server/server.mjs + KineticStudio-Setup.exe
 │   ├── check-env.ps1             # تست CUDA 12.8, torch.cuda, NVENC, libass, Python/uv, Node/pnpm در ویندوز ۱۱
 │   ├── check-env.sh              # تست محیط در لینوکس / WSL2
 │   └── setup-g614ju.ps1          # نصب یک‌مرحله‌ای با Python 3.11 + گیت تایید اجباری CUDA
 ├── input/                        # پوشه ورودی Watch Folder (ویدیوها در gitignore)
 ├── output/                       # پوشه خروجی ویدیوهای نهایی MP4 (ویدیوها در gitignore)
-├── server.ts                     # سرور Express: پل اجرای لوکال asr-engine، رندر سرور-ساید FFmpeg NVENC/libass و Remotion
-└── src/                          # رابط وب لوکال QA Gate، پیش‌نمایش زنده کینتیک و داشبورد بودجه VRAM
+├── server.ts                     # سرور Express سخت‌سازی‌شده (فقط 127.0.0.1 + X-Kinetic-Token + ffprobe)
+└── src/                          # رابط Apple Liquid Glass، ویرایشگر QA Gate و جادوگر نصب/تست خودکار
 ```
 
 ---
@@ -46,119 +57,63 @@
 3. **Python 3.11** (توصیه‌شده برای سازگاری کامل با چرخ‌های ویندوز) + مدیر محیط **[uv](https://docs.astral.sh/uv/)**
 4. **Node.js 20/22 LTS** + **pnpm**
 
-### ۱. بررسی خودکار پیش‌نیازها (Preflight Check)
-
-در ویندوز ۱۱ (PowerShell):
-```powershell
-.\scripts\check-env.ps1
-```
-
-در لینوکس / WSL2:
-```bash
-chmod +x scripts/check-env.sh && ./scripts/check-env.sh
-```
-
 ---
 
-## ۲. نصب سریع و تفکیک محیط‌ها روی G614JU
+## ۱. بیلد نسخه دسکتاپ ویندوز (`KineticStudio-Setup.exe`) و `uninstall.exe`
 
-اجرای اسکریپت نصب کامل در PowerShell (همراه با گیت تایید `torch.cuda.is_available()`):
+برای ساخت نصب‌کننده آماده ویندوز ۱۱ (خروجی در `dist-installer/KineticStudio-Setup.exe`):
+
 ```powershell
-.\scripts\setup-g614ju.ps1
-```
-
-یا نصب دستی مرحله‌به‌مرحله:
-
-### الف) نصب سرویس پایتون `asr-engine/` (ضد بازنویسی PyTorch CPU)
-```powershell
-cd asr-engine
-uv venv --python 3.11
-.\.venv\Scripts\Activate.ps1
-uv pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
-uv pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
-
-# تست اجباری: باید حتماً True برگرداند
-.\.venv\Scripts\python.exe -c "import torch; print(torch.__version__, torch.cuda.is_available())"
-
-# اختیاری (در صورت نبود، نرمال‌ساز داخلی فارسی ZWNJ به‌طور کامل عمل می‌کند):
-# uv pip install hazm --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
-
-# اختیاری برای ویدیوهای دارای موزیک بلند:
-# uv pip install "audio-separator[gpu]" --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
-```
-
-### ب) نصب سرویس رندر `motion-studio/` و اسکیل‌های رسمی Remotion (در ریشه مخزن)
-```powershell
-cd motion-studio
+# ۱. نصب وابستگی‌های ریشه
 pnpm install
-cd ..
 
-# نصب اسکیل رسمی Remotion در ریشه مخزن (کنار ۳ اسکیل اختصاصی .claude/skills/)
-npx skills add remotion-dev/skills
+# ۲. بیلد فرانت‌اند (dist/)، سرور Production (dist-server/server.mjs) و نصب‌کننده NSIS
+pnpm run build:exe
 ```
 
-### ج) اجرای وب‌استودیو لوکال (QA Gate + رندر سرور-ساید)
-```powershell
-npm install    # در ریشه ریپو
-npm run dev    # باز شدن روی http://localhost:3000
-```
+### ویژگی‌های نصب‌کننده و حذف کامل (`uninstall.exe`)
+- **نصب بدون نیاز به Administrator:** در مسیر `%LOCALAPPDATA%\KineticStudio` نصب می‌شود (امنیت بالاتر و بدون خطای دسترسی ویندوز ۱۱).
+- **ساخت خودکار `uninstall.exe` در ریشه پوشه نصب** + ثبت در `Windows Settings → Apps` + شورتکات دسکتاپ و Start Menu.
+- **حذف تمیز و واقعی:** هنگام اجرای `uninstall.exe` ابتدا تمام پروسس‌های باز (`KineticStudio.exe`، `node`، `python`، `ffmpeg`، `chromium`) بسته می‌شوند و از کاربر پرسیده می‌شود آیا **مدل‌های هوش مصنوعی دانلودشده و محیط پایتون (`.venv` و `runtime/`، حدود ۶ گیگابایت)** نیز به‌طور کامل پاک شوند.
 
 ---
 
-## ۳. اجرای مستقیم پایپ‌لاین لوکال از خط فرمان
+## ۲. حالت دو-فازی اینترنت و جادوگر نصب و تست خودکار
 
-### استخراج و هم‌ترازی دقیق کلمه‌به‌کلمه فارسی:
-```powershell
-.\asr-engine\.venv\Scripts\python.exe asr-engine\pipeline.py `
-  --input input\reel.mp4 `
-  --output motion-studio\public\captions.json `
-  --model large-v3 `
-  --compute-type int8_float16
-```
+1. **فاز اول (نصب و دانلود یک‌باره با اینترنت):** از طریق **«جادوگر نصب و ۵ تست خودکار»** داخل برنامه (یا اجرای مستقیم `node desktop/provisioner.mjs`) ابزارهای مفقود (`uv`، `Python 3.11 + PyTorch CUDA 12.8`، `Node.js Portable`، `FFmpeg NVENC+libass`) و مدل‌های فارسی داخل پوشه ایزوله `runtime/` دانلود می‌شوند.
+   - پشتیبانی کامل از **پروکسی سیستم (`HTTPS_PROXY`)**، **آینه Hugging Face (`HF_ENDPOINT`)**، **ادامه دانلود (Resume)** و **تایید SHA-256** قبل از استخراج.
+2. **فاز دوم (استفاده روزمره ۱۰۰٪ آفلاین):** پس از نصب یک‌باره، تمام فونت‌های `.woff2` (`Vazirmatn` و `Lalezar` در `public/fonts/` و `motion-studio/public/fonts/`)، استخراج زیرنویس و رندر موشن بدون نیاز به اینترنت و بدون ارسال هیچ داده‌ای به خارج از لپ‌تاپ اجرا می‌شوند.
+3. **گیت ۵ تست خودکار پایان نصب (`POST /api/system/selftest`):**
+   - تست `torch.cuda.is_available()` و لود `cuDNN 9`
+   - تست انکود ۱ ثانیه‌ای واقعی FFmpeg با `h264_nvenc` (یا `libx264`) و فیلتر `libass`
+   - تست آزادسازی حافظه گرافیکی `asr-engine/vram_guard.py`
+   - تست سلامت سرور `127.0.0.1` و تایید مسدودسازی ۴۰۳ بدون هدر `X-Kinetic-Token`
+   - تست رندر ۱ فریم نمونه با `Remotion`
 
-### هم‌ترازی مجدد پس از اصلاح دستی متن فارسی (`stable-ts`):
-```powershell
-.\asr-engine\.venv\Scripts\python.exe asr-engine\pipeline.py `
-  --input input\reel.mp4 `
-  --output motion-studio\public\captions.json `
-  --realign-text input\corrected.txt
-```
+---
 
-### رندر نهایی Remotion + انکود سخت‌افزاری NVENC (بدون Double Encoding و بدون کپی فایل ویدیو):
-```powershell
-node motion-studio\render-nvenc.mjs `
-  --video input\reel.mp4 `
-  --captions motion-studio\public\captions.json `
-  --output output\reel-kinetic.mp4 `
-  --composition PersianReel `
-  --concurrency 2
-```
-- **استریم بدون کپی (HTTP Range 206):** اسکریپت `render-nvenc.mjs` ویدیوی محلی را از طریق یک سرور HTTP موقت روی `127.0.0.1` به `<OffthreadVideo>` تحویل می‌دهد (بدون خطای امنیتی `file://` و بدون کپی کردن فایل‌های چند گیگابایتی در `public/`).
-- **بدون Double Encoding:** در صورت وجود GPU انویدیا، Remotion خروجی میانی **بدون افت (Lossless CRF 0 / ultrafast)** تولید کرده و فقط یک بار با `h264_nvenc` (و `-c:a copy`) انکود نهایی انجام می‌شود. برای رندر تک‌پاس مستقیم نیز می‌توان فلگ `--single-pass` را اضافه کرد.
+## ۳. لایه‌های امنیتی پیاده‌سازی‌شده
 
-### حالت خودکار Watch Folder (`input/` -> `output/`):
+- **محدودسازی مطلق شبکه روی `127.0.0.1`:** هم `server.ts` و هم سرور موقت Range 206 در `motion-studio/render-nvenc.mjs` صرفاً روی `127.0.0.1` با پورت آزاد بالا می‌آیند (هرگز `0.0.0.0`).
+- **محافظت در برابر CSRF و DNS Rebinding:** تولید توکن ۲۵۶ بیتی تصادفی در هر اجرا (`X-Kinetic-Token`) با مقایسه Constant-Time روی تمام مسیرهای `/api/*` و اعتبارسنجی دقیق هدرهای `Host` و `Origin` (بدون Wildcard CORS).
+- **جلوگیری از Command Injection:** حذف کامل `exec()`، `execSync()` و `shell: true` در کل سرور، اسکریپت رندر و دسکتاپ؛ تمامی فراخوانی‌ها صرفاً با `spawn`/`execFile` و آرایه آرگومان (`shell: false`).
+- **جلوگیری از Path Traversal:** قفل کردن تمام مسیرهای آپلود، دانلود و سرور Range 206 با `path.resolve` و `fs.realpathSync` در پوشه‌های مجاز.
+- **اعتبارسنجی فایل‌های ویدیو/صوت با `ffprobe`** و Escape کامل مسیر `.ass` در فیلتر FFmpeg.
+- **تایید HTTPS + SHA-256** برای تمامی دانلودهای Bootstrapper.
+- **سخت‌سازی Electron:** فعال بودن `contextIsolation: true`، `nodeIntegration: false`، `sandbox: true`، `Content-Security-Policy` سخت‌گیرانه و بستن کامل درخت پروسس‌های فرزند (`taskkill /T /F`) هنگام خروج.
+
+---
+
+## ۴. بررسی پیش‌نیازها و اجرای خط فرمان (PowerShell)
+
 ```powershell
+# بررسی سریع سخت‌افزار
+.\scripts\check-env.ps1
+
+# نصب سریع محیط GPU روی ویندوز ۱۱
+.\scripts\setup-g614ju.ps1
+
+# اجرای حالت پوشه خودکار (Watch Folder)
 .\asr-engine\.venv\Scripts\python.exe asr-engine\watch_folder.py --auto-render --concurrency 2
 ```
 
----
-
-## ۴. تست دود سریع (Smoke Test روی G614JU)
-
-یک ویدیوی ۱۵ تا ۳۰ ثانیه‌ای فارسی (شامل ۱–۲ کلمه انگلیسی و کمی موزیک) را در `input/reel.mp4` قرار دهید:
-1. `.\scripts\check-env.ps1` را اجرا کنید و از سبز بودن GPU، CUDA، NVENC و `libass` مطمئن شوید.
-2. `.\scripts\setup-g614ju.ps1` را اجرا کنید و مطمئن شوید گیت `CUDA available: True` با موفقیت رد می‌شود.
-3. `pipeline.py` را روی `input\reel.mp4` اجرا کرده و هم‌زمان در **Task Manager → GPU** ببینید پیک VRAM زیر ۴.۵ گیگابایت می‌ماند و بین مراحل تخلیه می‌شود.
-4. `render-nvenc.mjs` را اجرا کنید و هم‌گامی لب گوینده و نمایش صحیح حروف فارسی/انگلیسی (BiDi) را در `output\reel-kinetic.mp4` بررسی کنید.
-
----
-
-## نکات حیاتی معماری ۱۰۰٪ لوکال
-
-- **تخلیه اجباری VRAM:** ماژول `asr-engine/vram_guard.py` بین مراحل جداسازی وکال، `faster-whisper` و `WhisperX` به‌صورت خودکار مدل قبلی را آزاد و `torch.cuda.empty_cache()` را اجرا می‌کند.
-- **سقف رم ۱۶ گیگابایت در Remotion:** فایل `motion-studio/remotion.config.ts` پارامتر `concurrency` را روی **۲** قفل کرده است.
-- **موتورهای رندر سرور-ساید در `server.ts`:**
-  - `POST /api/local/transcribe`: اجرای مستقیم `asr-engine/pipeline.py` روی فایل ویدیوی آپلودشده
-  - `POST /api/local/render`: رندر واقعی MP4 روی سرور با **FFmpeg (`libass` + `h264_nvenc` / `libx264`)** یا **Remotion CLI (`render-nvenc.mjs`)**
-  - `GET /api/system/preflight`: تشخیص زنده GPU، CUDA، NVENC، `libass`، پایتون و Remotion
-- **عدم وابستگی اجباری به کلود:** هیچ فراخوانی اجباری به Gemini API وجود ندارد و تنظیم `GEMINI_API_KEY` در `.env` کاملاً اختیاری است.

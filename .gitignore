@@ -7,7 +7,11 @@ coverage/
 .env*
 !.env.example
 
-# Isolated local GPU & Remotion runtimes
+# Isolated local GPU, Desktop installer & Remotion runtimes
+dist-server/
+dist-installer/
+runtime/
+desktop/node_modules/
 asr-engine/.venv/
 asr-engine/__pycache__/
 asr-engine/.asr_tmp/

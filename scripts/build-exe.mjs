@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+/**
+ * Builds the production Windows desktop installer (`dist-installer/KineticStudio-Setup.exe`):
+ * 1. Verifies local offline Persian fonts exist in `public/fonts` and `motion-studio/public/fonts`
+ * 2. Builds Vite production frontend (`dist/`)
+ * 3. Compiles Production Express backend (`dist-server/server.mjs`) via esbuild
+ * 4. Runs `electron-builder` inside `desktop/` to package `KineticStudio.exe` + NSIS Setup + `uninstall.exe`
+ *
+ * Strictly uses `execFileSync` with `shell: false` (zero shell injection).
+ */
+
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
+const DESKTOP_DIR = path.join(REPO_ROOT, 'desktop');
+
+function assertOfflineFonts() {
+  const required = [
+    path.join(REPO_ROOT, 'public', 'fonts', 'Vazirmatn-Regular.woff2'),
+    path.join(REPO_ROOT, 'public', 'fonts', 'Vazirmatn-Medium.woff2'),
+    path.join(REPO_ROOT, 'public', 'fonts', 'Vazirmatn-Bold.woff2'),
+    path.join(REPO_ROOT, 'public', 'fonts', 'Lalezar-Regular.woff2'),
+    path.join(REPO_ROOT, 'motion-studio', 'public', 'fonts', 'Vazirmatn-Bold.woff2'),
+  ];
+  const missing = required.filter((p) => !fs.existsSync(p));
+  if (missing.length > 0) {
+    throw new Error(`Missing local offline font assets:\n${missing.join('\n')}`);
+  }
+  console.log('[build:exe] Local offline .woff2 Persian fonts verified.');
+}
+
+function runNodeCli(scriptPath, args, cwd) {
+  execFileSync(process.execPath, [scriptPath, ...args], {
+    cwd,
+    stdio: 'inherit',
+    shell: false,
+  });
+}
+
+function main() {
+  const skipElectronPack = process.argv.includes('--prepare-only');
+  assertOfflineFonts();
+
+  // 1. Build frontend production bundle (dist/)
+  const viteBin = path.join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+  if (!fs.existsSync(viteBin)) {
+    throw new Error('Vite is not installed. Run pnpm install / npm install in repo root first.');
+  }
+  console.log('[build:exe] 1/3 Building production Vite frontend -> dist/ ...');
+  runNodeCli(viteBin, ['build'], REPO_ROOT);
+
+  // 2. Compile production Express backend (dist-server/server.mjs)
+  const esbuildBin = path.join(REPO_ROOT, 'node_modules', 'esbuild', 'bin', 'esbuild');
+  const distServerDir = path.join(REPO_ROOT, 'dist-server');
+  fs.mkdirSync(distServerDir, { recursive: true });
+  console.log('[build:exe] 2/3 Compiling production server -> dist-server/server.mjs ...');
+  runNodeCli(
+    esbuildBin,
+    [
+      'server.ts',
+      '--bundle',
+      '--platform=node',
+      '--format=esm',
+      '--target=node22',
+      '--packages=external',
+      '--outfile=dist-server/server.mjs',
+    ],
+    REPO_ROOT
+  );
+
+  if (skipElectronPack) {
+    console.log('[build:exe] --prepare-only complete (dist/ + dist-server/server.mjs ready).');
+    return;
+  }
+
+  // 3. Package Electron app + NSIS Windows installer (dist-installer/KineticStudio-Setup.exe)
+  const builderCli = path.join(
+    DESKTOP_DIR,
+    'node_modules',
+    'electron-builder',
+    'cli.js'
+  );
+  if (!fs.existsSync(builderCli)) {
+    console.log('[build:exe] Installing desktop Electron packaging dependencies in desktop/ ...');
+    const pnpmCmd = process.platform === 'win32' ? 'pnpm.exe' : 'pnpm';
+    execFileSync(pnpmCmd, ['install'], {
+      cwd: DESKTOP_DIR,
+      stdio: 'inherit',
+      shell: false,
+    });
+  }
+
+  console.log('[build:exe] 3/3 Packaging Windows NSIS installer -> dist-installer/KineticStudio-Setup.exe ...');
+  runNodeCli(
+    builderCli,
+    ['--win', 'nsis', '--x64', '--config', 'electron-builder.json'],
+    DESKTOP_DIR
+  );
+
+  const expectedExe = path.join(REPO_ROOT, 'dist-installer', 'KineticStudio-Setup.exe');
+  if (fs.existsSync(expectedExe)) {
+    console.log(`[build:exe] Installer ready -> ${expectedExe}`);
+  }
+}
+
+try {
+  main();
+} catch (err) {
+  console.error('[build:exe] Failed:', err instanceof Error ? err.message : err);
+  process.exit(1);
+}

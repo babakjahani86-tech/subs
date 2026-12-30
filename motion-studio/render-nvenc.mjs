@@ -2,26 +2,27 @@
 /**
  * Zero-double-encoding Remotion + NVIDIA NVENC render pipeline for ASUS ROG Strix G16 (G614JU).
  *
- * Fixes two common local Windows/Remotion pitfalls:
- * 1. Local video access: Serves `--video` via a zero-copy ephemeral HTTP byte-range server on
- *    127.0.0.1 (supporting HTTP 206 Partial Content for Chromium <OffthreadVideo>) instead of
- *    `file://` paths (blocked by Chromium) or duplicating multi-GB files into `public/`.
- * 2. Zero Double Encoding:
- *    - When NVIDIA `h264_nvenc` is available and `--single-pass` is NOT forced, Remotion writes a
- *      mathematically LOSSLESS ultra-fast intermediate (`--crf=0 --x264-preset=ultrafast`) and
- *      FFmpeg performs the single lossy hardware delivery encode (`h264_nvenc`, `-c:a copy`).
- *    - When `--single-pass` is specified or no NVIDIA GPU is present, Remotion writes the final
- *      MP4 in one single pass (`--codec=h264 --crf=18 --x264-preset=fast`) with no re-encode.
+ * Security & Reliability Hardening:
+ * 1. Strictly binds the ephemeral HTTP 206 Range server to 127.0.0.1 with Host validation,
+ *    a per-render 128-bit random URL token, media extension allowlist, and path confinement.
+ * 2. Zero Command Injection: Every subprocess uses `spawnSync`/`execFileSync` with `shell: false`
+ *    and executes `@remotion/cli/remotion-cli.js` directly via `process.execPath` (no `npx.cmd`).
+ * 3. Validates input video containers via `ffprobe` before streaming or rendering.
+ * 4. Zero Double Encoding: Lossless CRF 0 intermediate -> single h264_nvenc delivery pass (`-c:a copy`),
+ *    or single-pass CRF 18 when `--single-pass` is requested or no NVIDIA GPU is present.
  */
 
+import crypto from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
 
 const MIME_BY_EXT = {
   '.mp4': 'video/mp4',
@@ -30,6 +31,8 @@ const MIME_BY_EXT = {
   '.webm': 'video/webm',
   '.m4v': 'video/x-m4v',
 };
+
+const ALLOWED_COMPOSITIONS = new Set(['PersianReel', 'PersianSquare', 'PersianWide']);
 
 function getArg(flag, fallback = '') {
   const idx = process.argv.indexOf(flag);
@@ -43,10 +46,51 @@ function hasFlag(flag) {
   return process.argv.includes(flag);
 }
 
+/**
+ * Ensures `targetPath` resides strictly inside one of the allowed base directories
+ * (defeating `..` path traversal and symlink escapes).
+ */
+export function assertConfinedVideoPath(videoFilePath, allowedRoots) {
+  if (!videoFilePath || typeof videoFilePath !== 'string' || videoFilePath.includes('\0')) {
+    throw new Error('Invalid video path.');
+  }
+  const resolved = path.resolve(videoFilePath);
+  const ext = path.extname(resolved).toLowerCase();
+  if (!MIME_BY_EXT[ext]) {
+    throw new Error(`Unsupported video extension: ${ext || '(none)'}`);
+  }
+  if (!fs.existsSync(resolved)) {
+    throw new Error(`Source video not found: ${resolved}`);
+  }
+  const realTarget = fs.realpathSync(resolved);
+  const roots =
+    Array.isArray(allowedRoots) && allowedRoots.length > 0
+      ? allowedRoots
+      : [
+          path.join(REPO_ROOT, 'input'),
+          path.join(REPO_ROOT, 'output'),
+          path.join(REPO_ROOT, 'temp'),
+          os.tmpdir(),
+        ];
+
+  const insideAllowed = roots.some((root) => {
+    const resolvedRoot = path.resolve(root);
+    const realRoot = fs.existsSync(resolvedRoot) ? fs.realpathSync(resolvedRoot) : resolvedRoot;
+    return realTarget === realRoot || realTarget.startsWith(realRoot + path.sep);
+  });
+
+  if (!insideAllowed) {
+    throw new Error('Source video path is outside allowed input/output/temp directories.');
+  }
+
+  return { resolved: realTarget, ext };
+}
+
 export function hasRealNvidiaNvenc(ffmpegBin) {
   const smi = spawnSync('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader'], {
     encoding: 'utf8',
     timeout: 2500,
+    shell: false,
   });
   if (smi.status !== 0 || !(smi.stdout || '').trim()) {
     return false;
@@ -54,6 +98,7 @@ export function hasRealNvidiaNvenc(ffmpegBin) {
   const res = spawnSync(ffmpegBin, ['-hide_banner', '-encoders'], {
     encoding: 'utf8',
     timeout: 2500,
+    shell: false,
   });
   return res.status === 0 && /h264_nvenc/.test(res.stdout || '');
 }
@@ -70,7 +115,7 @@ export function probeVideoDurationSec(videoPath, ffprobeBin = 'ffprobe') {
       'default=noprint_wrappers=1:nokey=1',
       videoPath,
     ],
-    { encoding: 'utf8', timeout: 5000 }
+    { encoding: 'utf8', timeout: 5000, shell: false }
   );
   if (res.status === 0) {
     const val = Number.parseFloat((res.stdout || '').trim());
@@ -92,17 +137,18 @@ export function buildRemotionAndNvencPlan({
   useNvenc,
   singlePass,
 }) {
+  const safeComposition = ALLOWED_COMPOSITIONS.has(composition) ? composition : 'PersianReel';
+  const safeConcurrency = Math.max(1, Math.min(4, Number(concurrency) || 2));
   const nvencLosslessPipe = Boolean(useNvenc && !singlePass);
   const remotionTarget = nvencLosslessPipe ? `${finalOutput}.lossless.mkv` : finalOutput;
 
   const remotionArgs = [
-    'remotion',
     'render',
     'src/index.ts',
-    composition,
+    safeComposition,
     remotionTarget,
     `--props=${propsFile}`,
-    `--concurrency=${concurrency}`,
+    `--concurrency=${safeConcurrency}`,
     '--codec=h264',
     '--gl=angle',
     '--hardware-acceleration=if-possible',
@@ -143,18 +189,32 @@ export function buildRemotionAndNvencPlan({
 }
 
 /**
- * Starts a zero-copy ephemeral HTTP byte-range server bound strictly to 127.0.0.1
- * so Remotion's Chromium <OffthreadVideo> can stream local Windows/Linux video files safely.
+ * Starts a hardened, zero-copy ephemeral HTTP byte-range server bound strictly to 127.0.0.1
+ * with path confinement, Host header verification, and a per-render random route token.
  */
-export function startLocalVideoServer(videoFilePath) {
-  const resolved = path.resolve(videoFilePath);
+export function startLocalVideoServer(videoFilePath, allowedRoots) {
+  const { resolved, ext } = assertConfinedVideoPath(videoFilePath, allowedRoots);
   const stat = fs.statSync(resolved);
-  const ext = path.extname(resolved).toLowerCase();
   const contentType = MIME_BY_EXT[ext] || 'application/octet-stream';
-  const routePath = `/source${ext || '.mp4'}`;
+  const sessionSecret = crypto.randomBytes(16).toString('hex');
+  const routePath = `/v/${sessionSecret}/source${ext}`;
 
   return new Promise((resolvePromise, rejectPromise) => {
     const server = http.createServer((req, res) => {
+      // Strict Host header validation (DNS Rebinding defense)
+      const host = String(req.headers.host || '').toLowerCase();
+      if (!/^127\.0\.0\.1:\d{1,5}$/.test(host) && !/^localhost:\d{1,5}$/.test(host)) {
+        res.writeHead(403);
+        res.end('Forbidden');
+        return;
+      }
+
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405);
+        res.end('Method Not Allowed');
+        return;
+      }
+
       const reqPath = (req.url || '/').split('?')[0];
       if (reqPath !== routePath) {
         res.writeHead(404);
@@ -164,23 +224,30 @@ export function startLocalVideoServer(videoFilePath) {
 
       const fileSize = stat.size;
       const rangeHeader = req.headers.range;
+      const securityHeaders = {
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      };
 
       if (rangeHeader) {
         const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
         if (!match) {
-          res.writeHead(416, { 'Content-Range': `bytes */${fileSize}` });
+          res.writeHead(416, { ...securityHeaders, 'Content-Range': `bytes */${fileSize}` });
           res.end();
           return;
         }
         const start = match[1] ? Number.parseInt(match[1], 10) : 0;
-        const end = match[2] ? Math.min(Number.parseInt(match[2], 10), fileSize - 1) : fileSize - 1;
+        const end = match[2]
+          ? Math.min(Number.parseInt(match[2], 10), fileSize - 1)
+          : fileSize - 1;
         if (start >= fileSize || start > end) {
-          res.writeHead(416, { 'Content-Range': `bytes */${fileSize}` });
+          res.writeHead(416, { ...securityHeaders, 'Content-Range': `bytes */${fileSize}` });
           res.end();
           return;
         }
         const chunkSize = end - start + 1;
         res.writeHead(206, {
+          ...securityHeaders,
           'Content-Range': `bytes ${start}-${end}/${fileSize}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': String(chunkSize),
@@ -195,6 +262,7 @@ export function startLocalVideoServer(videoFilePath) {
       }
 
       res.writeHead(200, {
+        ...securityHeaders,
         'Accept-Ranges': 'bytes',
         'Content-Length': String(fileSize),
         'Content-Type': contentType,
@@ -246,13 +314,14 @@ async function main() {
   let probedDurationSec = null;
 
   if (videoArg) {
-    if (!fs.existsSync(videoArg)) {
-      console.error(`Source video not found: ${videoArg}`);
-      process.exit(1);
-    }
     videoServer = await startLocalVideoServer(videoArg);
     videoUrl = videoServer.url;
     probedDurationSec = probeVideoDurationSec(videoArg, ffprobeBin);
+    if (!probedDurationSec) {
+      await videoServer.close();
+      console.error('Source video failed ffprobe validation.');
+      process.exit(1);
+    }
     console.log(`[motion-studio] Streaming local video without copy via ${videoUrl}`);
   }
 
@@ -298,19 +367,36 @@ async function main() {
     singlePass,
   });
 
+  const remotionCliJs = path.join(
+    __dirname,
+    'node_modules',
+    '@remotion',
+    'cli',
+    'remotion-cli.js'
+  );
+  if (!fs.existsSync(remotionCliJs)) {
+    throw new Error('Remotion CLI is not installed in motion-studio/node_modules.');
+  }
+
   try {
     console.log(
-      `[motion-studio] Rendering ${composition} (${durationInFrames} frames @ ${fps}fps, concurrency=${concurrency}, mode=${plan.nvencLosslessPipe ? 'lossless->h264_nvenc' : 'single-pass-h264'})...`
+      `[motion-studio] Rendering ${composition} (${durationInFrames} frames @ ${fps}fps, concurrency=${concurrency}, mode=${
+        plan.nvencLosslessPipe ? 'lossless->h264_nvenc' : 'single-pass-h264'
+      })...`
     );
 
-    execFileSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', plan.remotionArgs, {
+    // Execute Remotion JS CLI directly via Node (shell: false, immune to Windows .cmd shell injection)
+    execFileSync(process.execPath, [remotionCliJs, ...plan.remotionArgs], {
       cwd: __dirname,
       stdio: 'inherit',
+      shell: false,
     });
 
     if (plan.nvencLosslessPipe && plan.nvencArgs) {
-      console.log('[motion-studio] Encoding lossless intermediate via NVIDIA h264_nvenc (audio stream-copied)...');
-      execFileSync(ffmpegBin, plan.nvencArgs, { stdio: 'inherit' });
+      console.log(
+        '[motion-studio] Encoding lossless intermediate via NVIDIA h264_nvenc (audio stream-copied)...'
+      );
+      execFileSync(ffmpegBin, plan.nvencArgs, { stdio: 'inherit', shell: false });
       fs.rmSync(plan.remotionTarget, { force: true });
     }
 

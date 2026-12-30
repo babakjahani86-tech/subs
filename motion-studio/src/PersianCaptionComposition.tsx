@@ -36,7 +36,30 @@ export interface PersianCaptionCompositionProps {
 }
 
 const FONT_CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Lalezar&family=Vazirmatn:wght@500;700;800&display=swap');
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('${staticFile('fonts/Vazirmatn-Medium.woff2')}') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('${staticFile('fonts/Vazirmatn-Bold.woff2')}') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('${staticFile('fonts/Vazirmatn-ExtraBold.woff2')}') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Lalezar';
+  src: url('${staticFile('fonts/Lalezar-Regular.woff2')}') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}
 `;
 
 export const PersianCaptionComposition: React.FC<PersianCaptionCompositionProps> = ({
