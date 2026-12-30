@@ -68,7 +68,7 @@ export async function extractWaveformPeaksFromFile(
       let sumSq = 0;
       let samples = 0;
       for (let j = start; j < end; j += stride) {
-        const s = channelData[j];
+        const s = channelData[j] ?? 0;
         sumSq += s * s;
         samples++;
       }

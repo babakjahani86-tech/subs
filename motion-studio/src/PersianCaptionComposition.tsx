@@ -1,7 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AbsoluteFill,
   OffthreadVideo,
+  continueRender,
+  delayRender,
   spring,
   staticFile,
   useCurrentFrame,
@@ -22,7 +24,9 @@ export interface PersianCaptionCompositionProps {
     | 'editorial-clean'
     | 'fluorescent-sweep'
     | 'hook-impact';
-  fontFamily: 'Vazirmatn' | 'Lalezar';
+  fontFamily: string;
+  customFontUrl?: string;
+  customFontFormat?: 'ttf' | 'otf' | 'woff2';
   fontSize: number;
   verticalPosition: number;
   textColor: string;
@@ -67,6 +71,8 @@ export const PersianCaptionComposition: React.FC<PersianCaptionCompositionProps>
   captions,
   preset,
   fontFamily,
+  customFontUrl,
+  customFontFormat,
   fontSize,
   verticalPosition,
   textColor,
@@ -79,6 +85,39 @@ export const PersianCaptionComposition: React.FC<PersianCaptionCompositionProps>
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const currentTimeMs = (frame / fps) * 1000;
+  const [fontHandle] = useState<number | null>(() =>
+    customFontUrl ? delayRender(`Loading custom font ${fontFamily}`) : null
+  );
+
+  useEffect(() => {
+    if (!customFontUrl || fontHandle === null) return;
+    let cancelled = false;
+    const cssFormat =
+      customFontFormat === 'otf'
+        ? 'opentype'
+        : customFontFormat === 'woff2'
+        ? 'woff2'
+        : 'truetype';
+
+    const face = new FontFace(fontFamily, `url('${customFontUrl}') format('${cssFormat}')`);
+    face
+      .load()
+      .then((loaded) => {
+        if (!cancelled) {
+          document.fonts.add(loaded);
+          continueRender(fontHandle);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          continueRender(fontHandle);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [customFontFormat, customFontUrl, fontFamily, fontHandle]);
 
   const highlightLookup = useMemo(() => {
     const map = new Map<number, boolean>();
@@ -108,7 +147,7 @@ export const PersianCaptionComposition: React.FC<PersianCaptionCompositionProps>
     : null;
 
   return (
-    <AbsoluteFill style={{ backgroundColor: '#0B0E14' }}>
+    <AbsoluteFill style={{ backgroundColor: '#161218' }}>
       <style>{FONT_CSS}</style>
 
       {resolvedVideo && (

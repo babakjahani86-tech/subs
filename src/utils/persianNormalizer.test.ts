@@ -30,10 +30,10 @@ test('merges split Persian prefix tokens while keeping exact startMs and endMs l
 
   const { words, report } = normalizeWordTokens(raw);
   assert.equal(words.length, 2);
-  assert.equal(words[0].text, 'می\u200Cخواهم');
-  assert.equal(words[0].startMs, 100);
-  assert.equal(words[0].endMs, 560);
-  assert.equal(words[1].text, 'RTX');
+  assert.equal(words[0]?.text, 'می\u200Cخواهم');
+  assert.equal(words[0]?.startMs, 100);
+  assert.equal(words[0]?.endMs, 560);
+  assert.equal(words[1]?.text, 'RTX');
   assert.equal(report.wordsChanged, 1);
   assert.ok(report.zwnjFixed >= 1);
 });

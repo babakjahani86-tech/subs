@@ -7,9 +7,19 @@ export type MotionPresetId =
 
 export type AspectRatioId = '9:16' | '1:1' | '16:9';
 
-export type FontChoiceId = 'Vazirmatn' | 'Lalezar';
+export type CustomFontFormat = 'ttf' | 'otf' | 'woff2';
 
-export type AppViewId = 'studio' | 'pipeline' | 'roadmap';
+export interface CustomFontEntry {
+  id: string;
+  fontFamily: string;
+  displayName: string;
+  originalFilename: string;
+  storedFilename: string;
+  format: CustomFontFormat;
+  sizeBytes: number;
+  uploadedAt: string;
+  ffmpegSupported: boolean;
+}
 
 export interface WordToken {
   id: string;
@@ -32,29 +42,34 @@ export interface CaptionPage {
 
 export interface MotionStyleConfig {
   preset: MotionPresetId;
-  fontFamily: FontChoiceId;
-  fontSize: number; // px relative to 1080p baseline
-  verticalPosition: number; // percentage from top (15..88)
+  fontFamily: string;
+  customFontId?: string;
+  fontSize: number;
+  verticalPosition: number; // 0-100 percentage from top
   textColor: string;
   activeColor: string;
   emphasisColor: string;
   boxColor: string;
   strokeWidth: number;
-  activeScale: number; // 1.0 .. 1.35
-  maxWordsPerPage: number; // 2 .. 5
-  maxCharsPerPage: number; // 16 .. 28
-  pauseSplitMs: number; // 250 .. 800
+  activeScale: number;
+  maxWordsPerPage: number;
+  maxCharsPerPage: number;
+  pauseSplitMs: number;
   showSafeZones: boolean;
   fps: 30 | 60;
 }
 
-export interface ProjectState {
-  title: string;
-  aspectRatio: AspectRatioId;
-  durationMs: number;
-  words: WordToken[];
-  style: MotionStyleConfig;
-  lastNormalizedAt: string | null;
+export interface PipelineConfig {
+  gpuModel: 'rtx4050-6gb' | 'rtx4060-8gb' | 'cpu-only';
+  systemRamGb: 16 | 32;
+  whisperModel: 'large-v3-int8' | 'large-v3-turbo-int8' | 'large-v3-fp16';
+  useVocalSeparation: boolean;
+  useSileroVad: boolean;
+  useWhisperXAlign: boolean;
+  useLocalLlmQa: boolean;
+  sequentialVramCleanup: boolean;
+  renderEngine: 'remotion-nvenc' | 'ffmpeg-libass';
+  remotionConcurrency: 1 | 2 | 3 | 4 | 6;
 }
 
 export interface NormalizationReport {
@@ -70,19 +85,6 @@ export interface QualityIssue {
   pageId?: string;
   severity: 'warning' | 'error';
   message: string;
-}
-
-export interface PipelineConfig {
-  gpuModel: 'rtx4050-6gb' | 'rtx4060-8gb';
-  systemRamGb: 16 | 32;
-  whisperModel: 'large-v3-int8' | 'large-v3-fp16' | 'large-v3-turbo-int8';
-  useVocalSeparation: boolean;
-  useSileroVad: boolean;
-  useWhisperXAlign: boolean;
-  useLocalLlmQa: boolean;
-  sequentialVramCleanup: boolean;
-  renderEngine: 'remotion-nvenc' | 'ffmpeg-libass';
-  remotionConcurrency: 1 | 2 | 3 | 4 | 6;
 }
 
 export interface PipelineStageMetric {
@@ -103,6 +105,15 @@ export interface PipelineDiagnostics {
   ramSafe: boolean;
   warnings: string[];
   stages: PipelineStageMetric[];
+}
+
+export interface ProjectState {
+  title: string;
+  aspectRatio: AspectRatioId;
+  durationMs: number;
+  words: WordToken[];
+  style: MotionStyleConfig;
+  lastNormalizedAt: string | null;
 }
 
 export interface RepoEntry {
@@ -173,31 +184,8 @@ export interface ServerRenderResult {
   durationMs: number;
 }
 
-export type SelfTestStatus = 'pass' | 'warn' | 'fail';
-
-export interface SelfTestGateResult {
-  id:
-    | 'torch-cuda-cudnn'
-    | 'ffmpeg-nvenc-libass'
-    | 'vram-guard'
-    | 'local-api-health'
-    | 'remotion-frame-render';
-  title: string;
-  status: SelfTestStatus;
-  durationMs: number;
-  detail: string;
-}
-
-export interface SelfTestReport {
-  ranAt: string;
-  allPassed: boolean;
-  passedCount: number;
-  totalCount: number;
-  gates: SelfTestGateResult[];
-}
-
 export interface RuntimeToolItem {
-  id: string;
+  id: 'uv' | 'python' | 'node' | 'ffmpeg' | 'remotion' | 'models';
   name: string;
   installed: boolean;
   isolated: boolean;
@@ -218,4 +206,23 @@ export interface RuntimeProvisionStatus {
   tools: RuntimeToolItem[];
 }
 
+export interface SelfTestGateResult {
+  id:
+    | 'torch-cuda-cudnn'
+    | 'ffmpeg-nvenc-libass'
+    | 'vram-guard'
+    | 'local-api-health'
+    | 'remotion-frame-render';
+  title: string;
+  status: 'pass' | 'warn' | 'fail';
+  durationMs: number;
+  detail: string;
+}
 
+export interface SelfTestReport {
+  ranAt: string;
+  allPassed: boolean;
+  passedCount: number;
+  totalCount: number;
+  gates: SelfTestGateResult[];
+}

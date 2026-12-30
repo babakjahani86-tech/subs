@@ -18,11 +18,12 @@ test('builds NVENC FFmpeg args when GPU hardware encoding is enabled', () => {
     fps: 30,
     durationSec: 12,
     useNvenc: true,
+    fontsDir: 'C:\\Users\\Demo\\user-fonts',
   });
 
   assert.ok(args.includes('h264_nvenc'));
   assert.ok(args.includes('-i'));
-  assert.ok(args.some((a) => a.includes('ass=/tmp/sub.ass')));
+  assert.ok(args.some((a) => a.includes('ass=/tmp/sub.ass:fontsdir=C\\:/Users/Demo/user-fonts')));
   assert.equal(args[args.length - 1], '/tmp/out.mp4');
 });
 
@@ -59,7 +60,7 @@ test('probes real repo structure (asr-engine, motion-studio, .claude/skills, ffm
   assert.ok(status.agentSkills.names.includes('persian-rtl-captions'));
   assert.ok(status.agentSkills.names.includes('vram-6gb-orchestrator'));
   assert.ok(status.agentSkills.names.includes('g614ju-render-profile'));
-  assert.ok(status.agentSkills.names.includes('sonic-design-system'));
+  assert.ok(status.agentSkills.names.includes('pink-astryx-design'));
   assert.ok(status.systemRamGb > 0);
 });
 

@@ -25,13 +25,15 @@ export function chunkWordsIntoPages(
   let bucketChars = 0;
 
   const flush = () => {
-    if (bucket.length === 0) return;
+    const first = bucket[0];
+    const last = bucket[bucket.length - 1];
+    if (!first || !last) return;
     const fullText = bucket.map((w) => w.text).join(' ');
     pages.push({
       id: `page-${pages.length + 1}`,
       words: [...bucket],
-      startMs: bucket[0].startMs,
-      endMs: bucket[bucket.length - 1].endMs,
+      startMs: first.startMs,
+      endMs: last.endMs,
       fullText,
       charCount: fullText.length,
       hasOverflowWarning: fullText.length > maxChars + 4,
@@ -42,6 +44,7 @@ export function chunkWordsIntoPages(
 
   for (let i = 0; i < words.length; i++) {
     const token = words[i];
+    if (!token) continue;
     const prev = bucket[bucket.length - 1];
     const gapMs = prev ? token.startMs - prev.endMs : 0;
     const nextChars = bucket.length === 0 ? token.text.length : bucketChars + 1 + token.text.length;
@@ -152,6 +155,11 @@ export function exportASS(
   const primary = hexToAssColor(style.activeColor);
   const secondary = hexToAssColor(style.textColor);
   const marginV = Math.round(((100 - style.verticalPosition) / 100) * resolution.height);
+  const safeFontFamily =
+    style.fontFamily
+      .replace(/[\r\n\u0000,;{}]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'Vazirmatn';
 
   const header = `[Script Info]
 Title: Kinetic Persian Subtitles
@@ -163,7 +171,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: KineticFa,${style.fontFamily},${style.fontSize},${primary},${secondary},&H00080A0F,&H80000000,-1,0,0,0,100,100,0,0,1,${style.strokeWidth},2,2,48,48,${marginV},178
+Style: KineticFa,${safeFontFamily},${style.fontSize},${primary},${secondary},&H00080A0F,&H80000000,-1,0,0,0,100,100,0,0,1,${style.strokeWidth},2,2,48,48,${marginV},178
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text`;
@@ -199,7 +207,7 @@ export function parseSRTToWords(srtContent: string): WordToken[] {
   const parseTimestamp = (raw: string): number => {
     const match = raw.trim().match(/(\d+):(\d+):(\d+)[,.](\d+)/);
     if (!match) return 0;
-    const [, h, m, s, ms] = match;
+    const [, h = '0', m = '0', s = '0', ms = '0'] = match;
     return (
       Number(h) * 3600000 +
       Number(m) * 60000 +
@@ -215,7 +223,9 @@ export function parseSRTToWords(srtContent: string): WordToken[] {
     const timeLineIndex = lines.findIndex((l) => l.includes('-->'));
     if (timeLineIndex === -1) continue;
 
-    const [startRaw, endRaw] = lines[timeLineIndex].split('-->');
+    const timeLine = lines[timeLineIndex];
+    if (!timeLine) continue;
+    const [startRaw = '', endRaw = ''] = timeLine.split('-->');
     const startMs = parseTimestamp(startRaw);
     const endMs = Math.max(startMs + 100, parseTimestamp(endRaw));
     const text = lines

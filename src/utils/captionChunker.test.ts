@@ -28,11 +28,11 @@ test('chunks words respecting pause threshold and maxWordsPerPage', () => {
   });
 
   assert.equal(pages.length, 2);
-  assert.equal(pages[0].words.length, 3);
-  assert.equal(pages[0].startMs, 100);
-  assert.equal(pages[0].endMs, 1050);
-  assert.equal(pages[1].words.length, 2);
-  assert.equal(pages[1].fullText, 'رندر سریع');
+  assert.equal(pages[0]?.words.length, 3);
+  assert.equal(pages[0]?.startMs, 100);
+  assert.equal(pages[0]?.endMs, 1050);
+  assert.equal(pages[1]?.words.length, 2);
+  assert.equal(pages[1]?.fullText, 'رندر سریع');
 });
 
 test('exports valid @remotion/captions JSON, SRT, and ASS karaoke files', () => {
@@ -48,8 +48,8 @@ test('exports valid @remotion/captions JSON, SRT, and ASS karaoke files', () => 
     endMs: number;
   }>;
   assert.equal(remotion.length, 5);
-  assert.equal(remotion[0].text, 'روی');
-  assert.equal(remotion[1].text, ' لپ\u200Cتاپ');
+  assert.equal(remotion[0]?.text, 'روی');
+  assert.equal(remotion[1]?.text, ' لپ\u200Cتاپ');
 
   const srt = exportSRT(pages);
   assert.ok(srt.includes('00:00:00,100 --> 00:00:01,050'));
@@ -57,7 +57,7 @@ test('exports valid @remotion/captions JSON, SRT, and ASS karaoke files', () => 
 
   const reparsed = parseSRTToWords(srt);
   assert.equal(reparsed.length, 5);
-  assert.equal(reparsed[0].startMs, 100);
+  assert.equal(reparsed[0]?.startMs, 100);
 
   const ass = exportASS(pages, DEFAULT_STYLE_CONFIG);
   assert.ok(ass.includes('Style: KineticFa,Vazirmatn'));

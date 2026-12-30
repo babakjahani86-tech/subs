@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -8,7 +9,6 @@ import { GoogleGenAI } from '@google/genai';
 import {
   buildFfmpegAssRenderArgs,
   inspectRuntimeStatus,
-  isValidJobId,
   probeLocalEnvironment,
   resolveFfprobeBinary,
   runLocalAsrSubprocess,
@@ -27,6 +27,23 @@ import {
   verifyApiToken,
   verifyMediaWithFfprobe,
 } from './src/server/security.ts';
+import {
+  FontRegistryError,
+  deleteCustomFont,
+  getCustomFontFile,
+  listCustomFonts,
+  registerCustomFontFromStream,
+  resolveUserFontsDir,
+} from './src/server/fontRegistry.ts';
+import {
+  fontIdParamSchema,
+  jobIdParamSchema,
+  localRenderBodySchema,
+  localTranscribeBodySchema,
+  normalizePersianBodySchema,
+  provisionPlanBodySchema,
+  transcribeBodySchema,
+} from './src/server/schemas.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,6 +60,9 @@ const APP_ROOT = process.env.KINETIC_APP_ROOT
   ? path.resolve(process.env.KINETIC_APP_ROOT)
   : __dirname;
 const JOBS_ROOT = path.join(APP_ROOT, 'output', '.jobs');
+const UPLOADS_ROOT = path.join(APP_ROOT, 'output', '.uploads');
+const USER_FONTS_DIR = resolveUserFontsDir(APP_ROOT);
+const MAX_STREAM_MEDIA_BYTES = 4 * 1024 * 1024 * 1024; // 4 GB streaming ceiling (zero full-RAM buffer)
 
 // Per-run 256-bit cryptographic token (provided by Electron launcher or generated in-memory)
 const SESSION_TOKEN =
@@ -61,15 +81,6 @@ const ai = process.env.GEMINI_API_KEY
       },
     })
   : null;
-
-interface WordPayload {
-  id: string;
-  text: string;
-  startMs: number;
-  endMs: number;
-  confidence?: number;
-  highlight?: boolean;
-}
 
 const TRANSCRIPTION_SCHEMA = {
   type: 'object',
@@ -120,6 +131,15 @@ function injectTokenIntoHtml(html: string): string {
   return html.replace('__KINETIC_API_TOKEN__', SESSION_TOKEN);
 }
 
+function findStreamedUploadPath(uploadId: string): string | null {
+  if (!/^upl_[a-f0-9]{16}$/.test(uploadId) || !fs.existsSync(UPLOADS_ROOT)) {
+    return null;
+  }
+  const match = fs.readdirSync(UPLOADS_ROOT).find((name) => name.startsWith(`${uploadId}.`));
+  if (!match) return null;
+  return resolveConfinedPath(UPLOADS_ROOT, match);
+}
+
 export async function startKineticServer(): Promise<{
   server: http.Server;
   port: number;
@@ -128,6 +148,8 @@ export async function startKineticServer(): Promise<{
   const app = express();
   app.disable('x-powered-by');
   fs.mkdirSync(JOBS_ROOT, { recursive: true });
+  fs.mkdirSync(UPLOADS_ROOT, { recursive: true });
+  fs.mkdirSync(USER_FONTS_DIR, { recursive: true });
 
   const hostValidationOpts = {
     desktopOnly: isDesktop,
@@ -147,8 +169,11 @@ export async function startKineticServer(): Promise<{
       }
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Kinetic-Token');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, X-Kinetic-Token, X-Font-Filename, X-Media-Ext'
+      );
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     }
 
     if (req.method === 'OPTIONS') {
@@ -179,6 +204,103 @@ export async function startKineticServer(): Promise<{
     return next();
   });
 
+  // 3. Zero-RAM-Buffer Streaming Endpoints (mounted BEFORE express.json so raw streams pipe directly to disk)
+
+  /**
+   * Custom Font Upload (Streaming + Magic Bytes + SFNT `name` Table Parser + 15MB hard cap)
+   */
+  app.post('/api/fonts', async (req, res) => {
+    try {
+      const rawHeader = req.headers['x-font-filename'];
+      let originalName = 'custom-font.ttf';
+      if (typeof rawHeader === 'string' && rawHeader.trim().length > 0) {
+        try {
+          originalName = decodeURIComponent(rawHeader.trim());
+        } catch {
+          originalName = rawHeader.trim();
+        }
+      }
+      const font = await registerCustomFontFromStream(USER_FONTS_DIR, req, originalName);
+      return res.status(201).json({ font });
+    } catch (err) {
+      if (err instanceof FontRegistryError) {
+        return res.status(err.statusCode).json({ error: err.message });
+      }
+      const message = err instanceof Error ? err.message : 'خطا در ذخیره فونت دلخواه';
+      return res.status(500).json({ error: message });
+    }
+  });
+
+  /**
+   * Streaming Large Media Upload (pipes req directly to disk with backpressure, zero full-RAM buffer)
+   */
+  app.post('/api/local/upload-stream', async (req, res) => {
+    const rawExt = String(req.headers['x-media-ext'] || 'mp4')
+      .replace(/^\./, '')
+      .toLowerCase();
+    if (!isAllowedMediaExtension(rawExt, 'media')) {
+      return res.status(400).json({ error: 'پسوند فایل رسانه مجاز نیست.' });
+    }
+
+    const uploadId = `upl_${crypto.randomBytes(8).toString('hex')}`;
+    const targetPath = resolveConfinedPath(UPLOADS_ROOT, `${uploadId}.${rawExt}`);
+    let totalBytes = 0;
+
+    try {
+      await new Promise<void>((resolvePromise, rejectPromise) => {
+        const ws = fs.createWriteStream(targetPath, { flags: 'wx' });
+
+        req.on('data', (chunk: Buffer) => {
+          totalBytes += chunk.length;
+          if (totalBytes > MAX_STREAM_MEDIA_BYTES) {
+            req.destroy();
+            ws.destroy();
+            rejectPromise(new Error('LIMIT_EXCEEDED'));
+            return;
+          }
+          if (!ws.write(chunk)) {
+            req.pause();
+            ws.once('drain', () => req.resume());
+          }
+        });
+
+        req.on('end', () => ws.end());
+        req.on('error', (err) => {
+          ws.destroy();
+          rejectPromise(err);
+        });
+        ws.on('error', (err) => rejectPromise(err));
+        ws.on('finish', () => resolvePromise());
+      });
+
+      if (totalBytes === 0) {
+        fs.rmSync(targetPath, { force: true });
+        return res.status(400).json({ error: 'فایل ارسال‌شده خالی است.' });
+      }
+
+      const probe = await verifyMediaWithFfprobe(targetPath, resolveFfprobeBinary(APP_ROOT));
+      if (!probe.valid) {
+        fs.rmSync(targetPath, { force: true });
+        return res.status(400).json({ error: probe.error || 'ساختار فایل رسانه معتبر نیست.' });
+      }
+
+      return res.status(201).json({
+        uploadId,
+        ext: rawExt,
+        sizeBytes: totalBytes,
+        hasVideo: probe.hasVideo,
+        hasAudio: probe.hasAudio,
+      });
+    } catch (err) {
+      fs.rmSync(targetPath, { force: true });
+      if (err instanceof Error && err.message === 'LIMIT_EXCEEDED') {
+        return res.status(413).json({ error: 'حجم فایل از سقف مجاز استریم (۴ گیگابایت) بیشتر است.' });
+      }
+      const message = err instanceof Error ? err.message : 'خطا در دریافت استریم فایل';
+      return res.status(500).json({ error: message });
+    }
+  });
+
   app.use(express.json({ limit: '80mb' }));
 
   let activeServerOrigin = `http://127.0.0.1:${REQUESTED_PORT}`;
@@ -190,6 +312,53 @@ export async function startKineticServer(): Promise<{
       bindHost: BIND_HOST,
       hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
     });
+  });
+
+  /**
+   * Custom Font Registry Endpoints (List, Stream Binary File, Delete)
+   */
+  app.get('/api/fonts', (_req, res) => {
+    try {
+      const fonts = listCustomFonts(USER_FONTS_DIR);
+      return res.json({ fonts });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'خطا در خواندن لیست فونت‌ها';
+      return res.status(500).json({ error: message });
+    }
+  });
+
+  app.get('/api/fonts/:id/file', (req, res) => {
+    const parsedParams = fontIdParamSchema.safeParse(req.params);
+    if (!parsedParams.success) {
+      return res.status(400).json({ error: 'شناسه فونت نامعتبر است.' });
+    }
+    const found = getCustomFontFile(USER_FONTS_DIR, parsedParams.data.id);
+    if (!found) {
+      return res.status(404).json({ error: 'فایل فونت پیدا نشد.' });
+    }
+    res.setHeader('Content-Type', found.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    return fs.createReadStream(found.filePath).pipe(res);
+  });
+
+  app.delete('/api/fonts/:id', (req, res) => {
+    const parsedParams = fontIdParamSchema.safeParse(req.params);
+    if (!parsedParams.success) {
+      return res.status(400).json({ error: 'شناسه فونت نامعتبر است.' });
+    }
+    try {
+      const deleted = deleteCustomFont(USER_FONTS_DIR, parsedParams.data.id);
+      if (!deleted) {
+        return res.status(404).json({ error: 'فونت مورد نظر یافت نشد.' });
+      }
+      return res.json({ ok: true, id: parsedParams.data.id });
+    } catch (err) {
+      if (err instanceof FontRegistryError) {
+        return res.status(err.statusCode).json({ error: err.message });
+      }
+      return res.status(500).json({ error: 'خطا در حذف فونت دلخواه' });
+    }
   });
 
   /**
@@ -236,20 +405,16 @@ export async function startKineticServer(): Promise<{
   });
 
   /**
-   * Validates proxy / Hugging Face mirror configuration and returns an isolated
-   * runtime provisioning plan (or triggers safe provisioning when requested on desktop).
+   * Validates proxy / Hugging Face mirror configuration via Zod and returns an isolated
+   * runtime provisioning plan.
    */
   app.post('/api/system/provision-plan', (req, res) => {
-    const {
-      httpsProxy = '',
-      hfEndpoint = 'https://huggingface.co',
-      selectedSteps = ['uv', 'python', 'ffmpeg', 'remotion', 'models'],
-    } = (req.body || {}) as {
-      httpsProxy?: string;
-      hfEndpoint?: string;
-      selectedSteps?: string[];
-    };
+    const parsedBody = provisionPlanBodySchema.safeParse(req.body ?? {});
+    if (!parsedBody.success) {
+      return res.status(400).json({ error: 'پارامترهای پیکربندی نصب نامعتبر هستند.' });
+    }
 
+    const { httpsProxy, hfEndpoint, selectedSteps } = parsedBody.data;
     const trimmedHf = String(hfEndpoint || 'https://huggingface.co').trim();
     const hfCheck = validateHttpsDownloadUrl(trimmedHf);
     if (!hfCheck.ok) {
@@ -272,11 +437,6 @@ export async function startKineticServer(): Promise<{
       }
     }
 
-    const allowedStepIds = new Set(['uv', 'python', 'node', 'ffmpeg', 'remotion', 'models']);
-    const safeSteps = Array.isArray(selectedSteps)
-      ? selectedSteps.filter((s): s is string => typeof s === 'string' && allowedStepIds.has(s))
-      : ['uv', 'python', 'ffmpeg', 'remotion', 'models'];
-
     const runtimeDir = path.join(APP_ROOT, 'runtime');
     let diskFreeGb = 0;
     try {
@@ -289,7 +449,7 @@ export async function startKineticServer(): Promise<{
     const commandArgs = [
       'desktop/provisioner.mjs',
       '--steps',
-      safeSteps.join(','),
+      selectedSteps.join(','),
       '--hf-endpoint',
       trimmedHf,
     ];
@@ -304,7 +464,7 @@ export async function startKineticServer(): Promise<{
       diskFreeGb,
       hfEndpoint: trimmedHf,
       httpsProxy: trimmedProxy,
-      steps: safeSteps,
+      steps: selectedSteps,
       resumeSupported: true,
       sha256Enforced: true,
       cliPreview: `node ${commandArgs.join(' ')}`,
@@ -315,6 +475,13 @@ export async function startKineticServer(): Promise<{
    * 100% Local Python ASR + WhisperX Forced Alignment + Hazm pipeline execution.
    */
   app.post('/api/local/transcribe', async (req, res) => {
+    const parsedBody = localTranscribeBodySchema.safeParse(req.body ?? {});
+    if (!parsedBody.success) {
+      return res
+        .status(400)
+        .json({ error: 'داده صوتی/ویدیویی معتبر برای پردازش لوکال ارسال نشده است.' });
+    }
+
     const jobId = `asr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const jobDir = resolveConfinedPath(JOBS_ROOT, jobId);
 
@@ -327,36 +494,27 @@ export async function startKineticServer(): Promise<{
         });
       }
 
-      const {
-        audioBase64,
-        fileExtension = 'wav',
-        model = 'large-v3',
-        computeType = 'int8_float16',
-        separateVocals = false,
-      } = req.body as {
-        audioBase64?: string;
-        fileExtension?: string;
-        model?: string;
-        computeType?: string;
-        separateVocals?: boolean;
-      };
+      const { audioBase64, uploadId, fileExtension, model, computeType, separateVocals } =
+        parsedBody.data;
 
-      if (!audioBase64 || typeof audioBase64 !== 'string') {
-        return res
-          .status(400)
-          .json({ error: 'داده صوتی/ویدیویی معتبر برای پردازش لوکال ارسال نشده است.' });
-      }
-
-      if (!isAllowedMediaExtension(fileExtension, 'media')) {
-        return res.status(400).json({ error: 'پسوند فایل ورودی مجاز نیست.' });
-      }
-
-      const cleanExt = fileExtension.replace(/^\./, '').toLowerCase();
       fs.mkdirSync(jobDir, { recursive: true });
-      const inputPath = resolveConfinedPath(jobDir, `source.${cleanExt}`);
       const outputJsonPath = resolveConfinedPath(jobDir, 'captions.json');
+      let inputPath: string;
 
-      fs.writeFileSync(inputPath, Buffer.from(audioBase64, 'base64'));
+      if (uploadId) {
+        const streamed = findStreamedUploadPath(uploadId);
+        if (!streamed) {
+          return res.status(404).json({ error: 'فایل استریم‌شده پیدا نشد.' });
+        }
+        inputPath = streamed;
+      } else {
+        if (!isAllowedMediaExtension(fileExtension, 'media')) {
+          return res.status(400).json({ error: 'پسوند فایل ورودی مجاز نیست.' });
+        }
+        const cleanExt = fileExtension.replace(/^\./, '').toLowerCase();
+        inputPath = resolveConfinedPath(jobDir, `source.${cleanExt}`);
+        fs.writeFileSync(inputPath, Buffer.from(audioBase64 ?? '', 'base64'));
+      }
 
       // Verify media container with ffprobe before invoking ASR subprocess
       const probe = await verifyMediaWithFfprobe(inputPath, resolveFfprobeBinary(APP_ROOT));
@@ -370,7 +528,7 @@ export async function startKineticServer(): Promise<{
         outputJsonPath,
         model,
         computeType,
-        separateVocals: Boolean(separateVocals),
+        separateVocals,
       });
 
       const words = tokens.map((t, idx) => ({
@@ -397,42 +555,53 @@ export async function startKineticServer(): Promise<{
   });
 
   /**
-   * Real Server-Side Video Render Endpoint (FFmpeg libass or Remotion NVENC).
+   * Real Server-Side Video Render Endpoint (FFmpeg libass + fontsdir OR Remotion NVENC + custom fonts).
    */
   app.post('/api/local/render', async (req, res) => {
+    const parsedBody = localRenderBodySchema.safeParse(req.body ?? {});
+    if (!parsedBody.success) {
+      return res.status(400).json({ error: 'درخواست رندر ویدیو نامعتبر است.' });
+    }
+
     const jobId = `rnd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const jobDir = resolveConfinedPath(JOBS_ROOT, jobId);
+    let consumedStreamedUpload: string | null = null;
 
     try {
       const {
-        engine = 'ffmpeg-libass',
+        engine,
         assContent,
         remotionCaptionsJson,
         styleConfig,
-        aspectRatio = '9:16',
-        durationMs = 15000,
-        fps = 30,
+        aspectRatio,
+        durationMs,
+        fps,
         videoBase64,
-        videoExt = 'mp4',
-        concurrency = 2,
-      } = req.body as {
-        engine?: 'ffmpeg-libass' | 'remotion-nvenc';
-        assContent?: string;
-        remotionCaptionsJson?: string;
-        styleConfig?: Record<string, unknown>;
-        aspectRatio?: '9:16' | '1:1' | '16:9';
-        durationMs?: number;
-        fps?: number;
-        videoBase64?: string;
-        videoExt?: string;
-        concurrency?: number;
-      };
+        uploadId,
+        videoExt,
+        concurrency,
+      } = parsedBody.data;
 
       const preflight = probeLocalEnvironment(APP_ROOT);
       fs.mkdirSync(jobDir, { recursive: true });
 
       let inputVideoPath: string | null = null;
-      if (videoBase64 && typeof videoBase64 === 'string') {
+      if (uploadId) {
+        const streamed = findStreamedUploadPath(uploadId);
+        if (!streamed) {
+          fs.rmSync(jobDir, { recursive: true, force: true });
+          return res.status(404).json({ error: 'فایل ویدیوی استریم‌شده پیدا نشد.' });
+        }
+        consumedStreamedUpload = streamed;
+        inputVideoPath = streamed;
+        const probe = await verifyMediaWithFfprobe(inputVideoPath, resolveFfprobeBinary(APP_ROOT));
+        if (!probe.valid || !probe.hasVideo) {
+          fs.rmSync(jobDir, { recursive: true, force: true });
+          return res
+            .status(400)
+            .json({ error: probe.error || 'فایل ویدیویی استریم‌شده معتبر نیست.' });
+        }
+      } else if (videoBase64) {
         if (!isAllowedMediaExtension(videoExt, 'video')) {
           fs.rmSync(jobDir, { recursive: true, force: true });
           return res.status(400).json({ error: 'پسوند ویدیو ورودی مجاز نیست.' });
@@ -488,7 +657,8 @@ export async function startKineticServer(): Promise<{
           styleJsonPath: stylePath,
           outputMp4Path,
           composition,
-          concurrency: Number(concurrency) || 2,
+          concurrency,
+          fontsDir: USER_FONTS_DIR,
         });
         encoderUsed = preflight.ffmpeg.hasNvenc ? 'Remotion + h264_nvenc' : 'Remotion + h264';
       } else {
@@ -520,9 +690,10 @@ export async function startKineticServer(): Promise<{
           outputMp4Path,
           width: dims.width,
           height: dims.height,
-          fps: Number(fps) || 30,
-          durationSec: Math.min(180, Math.max(2, Number(durationMs) / 1000)),
+          fps,
+          durationSec: Math.min(180, Math.max(2, durationMs / 1000)),
           useNvenc,
+          fontsDir: USER_FONTS_DIR,
         });
 
         await runServerFfmpegRender(ffArgs, APP_ROOT);
@@ -546,14 +717,19 @@ export async function startKineticServer(): Promise<{
       const message = err instanceof Error ? err.message : 'خطا در رندر سرور-ساید';
       console.error('[POST /api/local/render]', err);
       return res.status(500).json({ error: `خطا در رندر ویدیو روی سرور: ${message}` });
+    } finally {
+      if (consumedStreamedUpload && fs.existsSync(consumedStreamedUpload)) {
+        fs.rmSync(consumedStreamedUpload, { force: true });
+      }
     }
   });
 
   app.get('/api/local/jobs/:jobId/output.mp4', (req, res) => {
-    const { jobId } = req.params;
-    if (!isValidJobId(jobId)) {
+    const parsedParams = jobIdParamSchema.safeParse(req.params);
+    if (!parsedParams.success) {
       return res.status(400).json({ error: 'شناسه فایل نامعتبر است.' });
     }
+    const { jobId } = parsedParams.data;
     try {
       const targetFile = resolveConfinedPath(JOBS_ROOT, path.join(jobId, 'output.mp4'));
       if (!fs.existsSync(targetFile)) {
@@ -579,20 +755,15 @@ export async function startKineticServer(): Promise<{
         });
       }
 
-      const { audioBase64, mimeType, durationMs } = req.body as {
-        audioBase64?: string;
-        mimeType?: string;
-        durationMs?: number;
-      };
-
-      if (!audioBase64 || typeof audioBase64 !== 'string') {
+      const parsedBody = transcribeBodySchema.safeParse(req.body ?? {});
+      if (!parsedBody.success) {
         return res.status(400).json({ error: 'فایل صوتی معتبر ارسال نشده است.' });
       }
 
-      const allowedMime =
-        mimeType && /^audio\/(wav|mp3|mpeg|webm|ogg|mp4|m4a|flac)$/.test(mimeType)
-          ? mimeType
-          : 'audio/wav';
+      const { audioBase64, mimeType, durationMs } = parsedBody.data;
+      const allowedMime = /^audio\/(wav|mp3|mpeg|webm|ogg|mp4|m4a|flac)$/.test(mimeType)
+        ? mimeType
+        : 'audio/wav';
 
       const durationHint =
         typeof durationMs === 'number' && durationMs > 0
@@ -668,11 +839,12 @@ export async function startKineticServer(): Promise<{
         });
       }
 
-      const { words } = req.body as { words?: WordPayload[] };
-      if (!Array.isArray(words) || words.length === 0) {
-        return res.status(400).json({ error: 'لیست کلمات برای تصحیح خالی است.' });
+      const parsedBody = normalizePersianBodySchema.safeParse(req.body ?? {});
+      if (!parsedBody.success) {
+        return res.status(400).json({ error: 'لیست کلمات برای تصحیح نامعتبر یا خالی است.' });
       }
 
+      const { words } = parsedBody.data;
       const compact = words.map((w) => ({
         id: w.id,
         text: w.text,

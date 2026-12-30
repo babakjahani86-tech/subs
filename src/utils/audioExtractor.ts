@@ -39,7 +39,7 @@ function encodeWav16kMono(samples: Float32Array, sampleRate: number): Uint8Array
 
   let offset = 44;
   for (let i = 0; i < samples.length; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
+    const s = Math.max(-1, Math.min(1, samples[i] ?? 0));
     view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
     offset += 2;
   }
@@ -68,7 +68,8 @@ export function computeWaveformPeaks(samples: Float32Array, barCount = 96): numb
     const end = Math.min(samples.length, start + blockSize);
     let sumSq = 0;
     for (let j = start; j < end; j++) {
-      sumSq += samples[j] * samples[j];
+      const sample = samples[j] ?? 0;
+      sumSq += sample * sample;
     }
     const rms = Math.sqrt(sumSq / Math.max(1, end - start));
     peaks.push(rms);

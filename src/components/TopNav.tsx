@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { AudioLines, CheckCircle2, Download, Settings } from 'lucide-react';
 import type { LocalPreflightStatus, PipelineConfig } from '../types/subtitle';
-import type { ThemePreference } from '../utils/theme';
+import type { PinkPaletteId, ThemePreference } from '../utils/theme';
 import { SystemStatusPopover } from './SystemStatusPopover';
 import { ThemeToggle } from './ThemeToggle';
+import { PinkPalettePicker } from './PinkPalettePicker';
 import { SonicPulseLoader } from './SonicPulseLoader';
 
 export type StudioStepId = 'video' | 'transcript' | 'style';
@@ -15,6 +16,8 @@ interface TopNavProps {
   onPickVideo: () => void;
   themePreference: ThemePreference;
   onChangeTheme: (next: ThemePreference) => void;
+  pinkPalette: PinkPaletteId;
+  onChangePinkPalette: (next: PinkPaletteId) => void;
   preflight: LocalPreflightStatus | null;
   isLoadingPreflight: boolean;
   onRefreshPreflight: () => void;
@@ -39,6 +42,8 @@ export const TopNav: React.FC<TopNavProps> = ({
   onPickVideo,
   themePreference,
   onChangeTheme,
+  pinkPalette,
+  onChangePinkPalette,
   preflight,
   isLoadingPreflight,
   onRefreshPreflight,
@@ -57,7 +62,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   return (
     <header className="relative z-40 shrink-0">
       <div className="sonic-surface mx-auto flex h-[52px] w-full items-center justify-between gap-2 sm:gap-4 rounded-[var(--radius-panel)] px-2.5 sm:px-3.5">
-        {/* Right Zone (RTL): Minimal Sonic Mark + Active Media Picker */}
+        {/* Right Zone (RTL): Minimal Mark + Active Media Picker */}
         <button
           type="button"
           onClick={onPickVideo}
@@ -97,8 +102,9 @@ export const TopNav: React.FC<TopNavProps> = ({
           })}
         </nav>
 
-        {/* Left Zone (RTL): Theme Toggle + System Status Popover Trigger + Settings + Export CTA */}
+        {/* Left Zone (RTL): Pink Palette Picker + Theme Toggle + Status Popover + Settings + Export CTA */}
         <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <PinkPalettePicker palette={pinkPalette} onChange={onChangePinkPalette} />
           <ThemeToggle preference={themePreference} onChange={onChangeTheme} />
 
           <button

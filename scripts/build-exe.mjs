@@ -42,20 +42,28 @@ function runNodeCli(scriptPath, args, cwd) {
   });
 }
 
+function assertNode22OrNewer() {
+  const major = Number.parseInt(process.versions.node.split('.')[0] || '0', 10);
+  if (major < 22) {
+    throw new Error(`Node.js 22+ LTS is required (detected v${process.versions.node}).`);
+  }
+}
+
 function main() {
   const skipElectronPack = process.argv.includes('--prepare-only');
+  assertNode22OrNewer();
   assertOfflineFonts();
 
   // 1. Build frontend production bundle (dist/)
   const viteBin = path.join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
   if (!fs.existsSync(viteBin)) {
-    throw new Error('Vite is not installed. Run pnpm install / npm install in repo root first.');
+    throw new Error('Vite is not installed. Run pnpm install in repo root first.');
   }
   console.log('[build:exe] 1/3 Building production Vite frontend -> dist/ ...');
   runNodeCli(viteBin, ['build'], REPO_ROOT);
 
   // 2. Compile self-contained production Express backend (dist-server/server.mjs)
-  //    Bundles express, dotenv, and @google/genai directly so packaged KineticStudio.exe
+  //    Bundles express, zod, dotenv, and @google/genai directly so packaged KineticStudio.exe
   //    never needs root node_modules at runtime (only dev-only `vite` stays external).
   const esbuildBin = path.join(REPO_ROOT, 'node_modules', 'esbuild', 'bin', 'esbuild');
   const distServerDir = path.join(REPO_ROOT, 'dist-server');
@@ -76,17 +84,20 @@ function main() {
     REPO_ROOT
   );
 
-  // Guard against NSIS 2GB limit: ensure heavy runtime/venv folders are never in electron-builder resources
+  // Guard against NSIS 2GB limit & verify Electron Fuses hook is enabled
   const builderCfg = JSON.parse(
     fs.readFileSync(path.join(DESKTOP_DIR, 'electron-builder.json'), 'utf8')
   );
+  if (builderCfg.afterPack !== './after-pack-fuses.mjs' || builderCfg.asar !== true) {
+    throw new Error('Electron Fuses afterPack hook and asar packaging must be enabled in electron-builder.json.');
+  }
   const resourceSources = (builderCfg.extraResources || []).map((r) => String(r.from || ''));
-  for (const forbidden of ['runtime', 'input', 'output', '.venv']) {
+  for (const forbidden of ['runtime', 'input', 'output', '.venv', 'user-fonts']) {
     if (resourceSources.some((s) => s.includes(forbidden))) {
-      throw new Error(`Forbidden heavy directory "${forbidden}" found in electron-builder extraResources!`);
+      throw new Error(`Forbidden heavy/user directory "${forbidden}" found in electron-builder extraResources!`);
     }
   }
-  console.log('[build:exe] NSIS payload hygiene verified (no .venv, runtime/, input/, or output/ bundled).');
+  console.log('[build:exe] NSIS payload hygiene & Electron Fuses configuration verified.');
 
   if (skipElectronPack) {
     console.log('[build:exe] --prepare-only complete (dist/ + dist-server/server.mjs ready).');

@@ -1,6 +1,8 @@
 {
   "appId": "com.kineticstudio.persian",
   "productName": "Kinetic Studio",
+  "asar": true,
+  "afterPack": "./after-pack-fuses.mjs",
   "directories": {
     "output": "../dist-installer",
     "buildResources": "../installer"

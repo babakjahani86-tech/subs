@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  CustomFontEntry,
   LocalPreflightStatus,
   MotionStyleConfig,
   NormalizationReport,
@@ -63,7 +64,12 @@ function loadInitialPipeline(): PipelineConfig {
 }
 
 export default function App() {
-  const { preference: themePreference, setPreference: setThemePreference } = useTheme();
+  const {
+    preference: themePreference,
+    setPreference: setThemePreference,
+    pinkPalette,
+    setPinkPalette,
+  } = useTheme();
 
   const [activeStep, setActiveStep] = useState<StudioStepId>('transcript');
   const [showEmptyDropCard, setShowEmptyDropCard] = useState(false);
@@ -99,6 +105,43 @@ export default function App() {
   const [realignError, setRealignError] = useState<string | null>(null);
   const [lastNormReport, setLastNormReport] = useState<NormalizationReport | null>(null);
 
+  // Custom user fonts state
+  const [customFonts, setCustomFonts] = useState<CustomFontEntry[]>([]);
+  const [isUploadingFont, setIsUploadingFont] = useState(false);
+  const [fontError, setFontError] = useState<string | null>(null);
+  const loadedFontIdsRef = useRef<Set<string>>(new Set());
+
+  const registerFontInBrowser = useCallback(async (entry: CustomFontEntry) => {
+    if (typeof window === 'undefined' || typeof FontFace === 'undefined') return;
+    if (loadedFontIdsRef.current.has(entry.id)) return;
+    try {
+      const res = await apiFetch(`/api/fonts/${entry.id}/file`);
+      if (!res.ok) return;
+      const buf = await res.arrayBuffer();
+      const face = new FontFace(entry.fontFamily, buf);
+      const loaded = await face.load();
+      document.fonts.add(loaded);
+      loadedFontIdsRef.current.add(entry.id);
+    } catch {
+      // font might still render via fallback if browser refuses malformed glyph tables
+    }
+  }, []);
+
+  const fetchCustomFonts = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/fonts');
+      if (!res.ok) return;
+      const data = (await res.json()) as { fonts?: CustomFontEntry[] };
+      const list = Array.isArray(data.fonts) ? data.fonts : [];
+      setCustomFonts(list);
+      for (const entry of list) {
+        void registerFontInBrowser(entry);
+      }
+    } catch {
+      // ignore offline error
+    }
+  }, [registerFontInBrowser]);
+
   const fetchPreflight = useCallback(async () => {
     setIsLoadingPreflight(true);
     try {
@@ -116,7 +159,8 @@ export default function App() {
 
   useEffect(() => {
     fetchPreflight();
-  }, [fetchPreflight]);
+    fetchCustomFonts();
+  }, [fetchCustomFonts, fetchPreflight]);
 
   useEffect(() => {
     try {
@@ -169,6 +213,7 @@ export default function App() {
     setWordHistory((prev) => {
       if (prev.length === 0) return prev;
       const previousWords = prev[prev.length - 1];
+      if (!previousWords) return prev;
       setProject((proj) => ({ ...proj, words: previousWords }));
       setRealignError(null);
       return prev.slice(0, -1);
@@ -263,6 +308,66 @@ export default function App() {
       style: { ...prev.style, ...patch },
     }));
   }, []);
+
+  const handleUploadCustomFont = useCallback(
+    async (file: File) => {
+      setFontError(null);
+      if (file.size > 15 * 1024 * 1024) {
+        setFontError('حجم فونت نباید بیشتر از ۱۵ مگابایت باشد.');
+        return;
+      }
+      setIsUploadingFont(true);
+      try {
+        const res = await apiFetch('/api/fonts', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Font-Filename': encodeURIComponent(file.name),
+          },
+          body: file,
+        });
+        const data = (await res.json()) as { font?: CustomFontEntry; error?: string };
+        if (!res.ok || !data.font) {
+          throw new Error(data.error || 'خطا در آپلود فونت دلخواه');
+        }
+        const entry = data.font;
+        await registerFontInBrowser(entry);
+        setCustomFonts((prev) => [entry, ...prev.filter((f) => f.id !== entry.id)]);
+        handleStyleChange({ fontFamily: entry.fontFamily, customFontId: entry.id });
+      } catch (err) {
+        setFontError(err instanceof Error ? err.message : 'خطا در بارگذاری فونت');
+      } finally {
+        setIsUploadingFont(false);
+      }
+    },
+    [handleStyleChange, registerFontInBrowser]
+  );
+
+  const handleDeleteCustomFont = useCallback(
+    async (fontId: string) => {
+      setFontError(null);
+      try {
+        const res = await apiFetch(`/api/fonts/${fontId}`, { method: 'DELETE' });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(data.error || 'خطا در حذف فونت');
+        }
+        loadedFontIdsRef.current.delete(fontId);
+        setCustomFonts((prev) => prev.filter((f) => f.id !== fontId));
+        setProject((prev) =>
+          prev.style.customFontId === fontId
+            ? {
+                ...prev,
+                style: { ...prev.style, fontFamily: 'Vazirmatn', customFontId: undefined },
+              }
+            : prev
+        );
+      } catch (err) {
+        setFontError(err instanceof Error ? err.message : 'خطا در حذف فونت');
+      }
+    },
+    []
+  );
 
   const handleUpdateWord = useCallback((id: string, patch: Partial<WordToken>) => {
     setProject((prev) => {
@@ -408,18 +513,20 @@ export default function App() {
       }
 
       const { words: normalized, report } = normalizeWordTokens(data.words);
+      const lastWord = normalized[normalized.length - 1];
+      const firstWord = normalized[0];
       setProject((prev) => {
         setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
         return {
           ...prev,
-          durationMs: Math.max(extracted.durationMs, normalized[normalized.length - 1].endMs + 400),
+          durationMs: Math.max(extracted.durationMs, (lastWord?.endMs ?? 0) + 400),
           words: normalized,
           lastNormalizedAt: new Date().toISOString(),
         };
       });
       setLastNormReport(report);
       setHasManualEdits(false);
-      setCurrentTimeMs(normalized[0].startMs);
+      setCurrentTimeMs(firstWord?.startMs ?? 0);
     } catch (err) {
       setExtractError(err instanceof Error ? err.message : 'خطا در پردازش صوت ویدیو');
     } finally {
@@ -479,7 +586,9 @@ export default function App() {
         throw new Error('هیچ زیرنویسی در فایل پیدا نشد.');
       }
 
-      const totalMs = Math.max(3000, importedWords[importedWords.length - 1].endMs + 500);
+      const lastImported = importedWords[importedWords.length - 1];
+      const firstImported = importedWords[0];
+      const totalMs = Math.max(3000, (lastImported?.endMs ?? 0) + 500);
       setProject((prev) => {
         setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
         return {
@@ -488,7 +597,7 @@ export default function App() {
           durationMs: Math.max(prev.durationMs, totalMs),
         };
       });
-      setCurrentTimeMs(importedWords[0].startMs);
+      setCurrentTimeMs(firstImported?.startMs ?? 0);
     } catch (err) {
       setExtractError(err instanceof Error ? err.message : 'خطا در خواندن فایل زیرنویس');
     }
@@ -560,6 +669,8 @@ export default function App() {
         onPickVideo={() => filePickerRef.current?.click()}
         themePreference={themePreference}
         onChangeTheme={setThemePreference}
+        pinkPalette={pinkPalette}
+        onChangePinkPalette={setPinkPalette}
         preflight={preflight}
         isLoadingPreflight={isLoadingPreflight}
         onRefreshPreflight={fetchPreflight}
@@ -645,6 +756,11 @@ export default function App() {
             onChangePipeline={(patch) =>
               setPipelineConfig((prev) => ({ ...prev, ...patch }))
             }
+            customFonts={customFonts}
+            isUploadingFont={isUploadingFont}
+            fontError={fontError}
+            onUploadCustomFont={handleUploadCustomFont}
+            onDeleteCustomFont={handleDeleteCustomFont}
           />
         </div>
       </main>

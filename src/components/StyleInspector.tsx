@@ -1,12 +1,24 @@
-import React from 'react';
-import type { MotionPresetId, MotionStyleConfig, PipelineConfig } from '../types/subtitle';
+import React, { useRef } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import type {
+  CustomFontEntry,
+  MotionPresetId,
+  MotionStyleConfig,
+  PipelineConfig,
+} from '../types/subtitle';
 import { CAPTION_SWATCHES } from '../data/captionPalette';
+import { SonicPulseLoader } from './SonicPulseLoader';
 
 interface StyleInspectorProps {
   style: MotionStyleConfig;
   onChangeStyle: (patch: Partial<MotionStyleConfig>) => void;
   pipelineConfig: PipelineConfig;
   onChangePipeline: (patch: Partial<PipelineConfig>) => void;
+  customFonts: CustomFontEntry[];
+  isUploadingFont: boolean;
+  fontError: string | null;
+  onUploadCustomFont: (file: File) => void;
+  onDeleteCustomFont: (fontId: string) => void;
 }
 
 const VISUAL_PRESETS: Array<{
@@ -25,7 +37,17 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
   onChangeStyle,
   pipelineConfig,
   onChangePipeline,
+  customFonts,
+  isUploadingFont,
+  fontError,
+  onUploadCustomFont,
+  onDeleteCustomFont,
 }) => {
+  const fontInputRef = useRef<HTMLInputElement | null>(null);
+  const activeCustomFont = customFonts.find(
+    (f) => f.id === style.customFontId || f.fontFamily === style.fontFamily
+  );
+
   return (
     <aside
       aria-label="تنظیمات استایل و موشن"
@@ -68,7 +90,7 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
                       : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
-                  {/* Visual Mini Specimen on Constant Dark Acoustic Stage */}
+                  {/* Visual Mini Specimen on Constant Dark Stage */}
                   <div className="flex h-8 w-full items-center justify-center rounded-[var(--radius-control)] bg-[var(--bg-stage)] px-1.5 text-[11px]">
                     {preset.id === 'kinetic-box' && (
                       <span className="inline-flex items-center gap-1">
@@ -129,35 +151,136 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
           </div>
         </div>
 
-        {/* 2. Typography Controls */}
+        {/* 2. Typography Controls + Custom User Font Upload */}
         <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3.5">
-          <span className="block px-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-            تایپوگرافی
-          </span>
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+              تایپوگرافی و فونت
+            </span>
+            <button
+              type="button"
+              disabled={isUploadingFont}
+              data-testid="upload-custom-font-btn"
+              onClick={() => fontInputRef.current?.click()}
+              className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--accent-primary)] transition-transform duration-[var(--motion-instant)] ease-[var(--ease-snappy)] hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
+            >
+              {isUploadingFont ? (
+                <SonicPulseLoader size="sm" tone="accent" label="در حال بارگذاری فونت" />
+              ) : (
+                <Plus className="h-3 w-3" aria-hidden="true" />
+              )}
+              <span>فونت دلخواه</span>
+            </button>
+          </div>
 
-          {/* Font Selector */}
+          <input
+            ref={fontInputRef}
+            type="file"
+            accept=".ttf,.otf,.woff2"
+            data-testid="custom-font-file-input"
+            aria-label="آپلود فونت دلخواه"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onUploadCustomFont(f);
+              e.target.value = '';
+            }}
+          />
+
+          {/* Built-in Offline Font Selector */}
           <div className="grid grid-cols-2 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5">
             {(
               [
                 { id: 'Vazirmatn', label: 'وزیرمتن' },
                 { id: 'Lalezar', label: 'لاله‌زار' },
               ] as const
-            ).map((font) => (
-              <button
-                key={font.id}
-                type="button"
-                aria-pressed={style.fontFamily === font.id}
-                onClick={() => onChangeStyle({ fontFamily: font.id })}
-                className={`rounded-[var(--radius-pill)] py-1 text-[11px] font-medium transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
-                  style.fontFamily === font.id
-                    ? 'sonic-segment-active'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {font.label}
-              </button>
-            ))}
+            ).map((font) => {
+              const selected = !style.customFontId && style.fontFamily === font.id;
+              return (
+                <button
+                  key={font.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onChangeStyle({ fontFamily: font.id, customFontId: undefined })}
+                  className={`rounded-[var(--radius-pill)] py-1 text-[11px] font-medium transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
+                    selected
+                      ? 'sonic-segment-active'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {font.label}
+                </button>
+              );
+            })}
           </div>
+
+          {/* Uploaded User Custom Fonts List */}
+          {customFonts.length > 0 && (
+            <div className="space-y-1.5" data-testid="custom-fonts-list">
+              {customFonts.map((font) => {
+                const selected =
+                  style.customFontId === font.id ||
+                  (!style.customFontId && style.fontFamily === font.fontFamily);
+                return (
+                  <div
+                    key={font.id}
+                    data-testid={`custom-font-item-${font.id}`}
+                    className={`flex items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1.5 text-[11px] ${
+                      selected
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeStyle({ fontFamily: font.fontFamily, customFontId: font.id })
+                      }
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 text-right"
+                    >
+                      <span
+                        className="truncate font-medium"
+                        style={{ fontFamily: `'${font.fontFamily}', 'Vazirmatn', sans-serif` }}
+                      >
+                        {font.displayName}
+                      </span>
+                      <span
+                        dir="ltr"
+                        className="font-mono-tabular shrink-0 text-[9.5px] uppercase text-[var(--text-muted)]"
+                      >
+                        .{font.format}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`حذف فونت ${font.displayName}`}
+                      data-testid={`delete-font-${font.id}`}
+                      onClick={() => onDeleteCustomFont(font.id)}
+                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--status-err)]"
+                    >
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Concise WOFF2 compatibility note */}
+          {activeCustomFont && activeCustomFont.format === 'woff2' && (
+            <p className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-[10.5px] leading-relaxed text-[var(--text-secondary)]">
+              آماده برای رندر Remotion · برای رندر سریع FFmpeg، فرمت .ttf یا .otf پیشنهاد می‌شود.
+            </p>
+          )}
+
+          {fontError && (
+            <div
+              role="alert"
+              className="rounded-[var(--radius-control)] border border-[var(--status-err-border)] bg-[var(--status-err-soft)] px-2.5 py-1.5 text-[10.5px] text-[var(--status-err)]"
+            >
+              {fontError}
+            </div>
+          )}
 
           {/* Font Size Slider */}
           <div className="space-y-1.5 px-0.5">

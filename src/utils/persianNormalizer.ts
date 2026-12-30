@@ -169,6 +169,7 @@ export function normalizeWordTokens(words: WordToken[]): {
   const merged: WordToken[] = [];
   for (let i = 0; i < words.length; i++) {
     const current = words[i];
+    if (!current) continue;
     const next = words[i + 1];
     const trimmed = current.text.trim();
 
@@ -257,6 +258,7 @@ export function auditCaptionsQuality(
 
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
+    if (!w) continue;
     if (/[يكىة]/.test(w.text)) {
       issues.push({
         id: `arabic-${w.id}`,
@@ -281,7 +283,8 @@ export function auditCaptionsQuality(
         message: `بازه زمانی نامعتبر برای کلمه «${w.text}»`,
       });
     }
-    if (i > 0 && w.startMs < words[i - 1].endMs) {
+    const prevWord = i > 0 ? words[i - 1] : undefined;
+    if (prevWord && w.startMs < prevWord.endMs) {
       issues.push({
         id: `overlap-${w.id}`,
         wordId: w.id,

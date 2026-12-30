@@ -188,16 +188,30 @@ export function buildRemotionAndNvencPlan({
   };
 }
 
+const FONT_MIME_BY_EXT = {
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.woff2': 'font/woff2',
+};
+
 /**
  * Starts a hardened, zero-copy ephemeral HTTP byte-range server bound strictly to 127.0.0.1
  * with path confinement, Host header verification, and a per-render random route token.
+ * Optionally serves confined user-uploaded custom font files under `/f/<secret>/<filename>`.
  */
-export function startLocalVideoServer(videoFilePath, allowedRoots) {
-  const { resolved, ext } = assertConfinedVideoPath(videoFilePath, allowedRoots);
-  const stat = fs.statSync(resolved);
-  const contentType = MIME_BY_EXT[ext] || 'application/octet-stream';
+export function startLocalVideoServer(videoFilePath, allowedRoots, options = {}) {
+  const hasVideo = Boolean(videoFilePath);
+  const videoMeta = hasVideo ? assertConfinedVideoPath(videoFilePath, allowedRoots) : null;
+  const stat = videoMeta ? fs.statSync(videoMeta.resolved) : null;
+  const contentType = videoMeta ? MIME_BY_EXT[videoMeta.ext] || 'application/octet-stream' : '';
   const sessionSecret = crypto.randomBytes(16).toString('hex');
-  const routePath = `/v/${sessionSecret}/source${ext}`;
+  const routePath = videoMeta ? `/v/${sessionSecret}/source${videoMeta.ext}` : null;
+
+  const fontsDir =
+    options && typeof options.fontsDir === 'string' && fs.existsSync(options.fontsDir)
+      ? fs.realpathSync(path.resolve(options.fontsDir))
+      : null;
+  const fontRoutePrefix = `/f/${sessionSecret}/`;
 
   return new Promise((resolvePromise, rejectPromise) => {
     const server = http.createServer((req, res) => {
@@ -216,7 +230,42 @@ export function startLocalVideoServer(videoFilePath, allowedRoots) {
       }
 
       const reqPath = (req.url || '/').split('?')[0];
-      if (reqPath !== routePath) {
+      const securityHeaders = {
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+        'Access-Control-Allow-Origin': '*',
+      };
+
+      // Custom font route (strictly confined to user-fonts directory + allowlisted extensions)
+      if (fontsDir && reqPath.startsWith(fontRoutePrefix)) {
+        const requestedName = path.basename(reqPath.slice(fontRoutePrefix.length));
+        const fontExt = path.extname(requestedName).toLowerCase();
+        if (!FONT_MIME_BY_EXT[fontExt] || !/^font_[a-f0-9]{12}\.(ttf|otf|woff2)$/.test(requestedName)) {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+        const fontFullPath = path.resolve(fontsDir, requestedName);
+        if (!fontFullPath.startsWith(fontsDir + path.sep) || !fs.existsSync(fontFullPath)) {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+        const fStat = fs.statSync(fontFullPath);
+        res.writeHead(200, {
+          ...securityHeaders,
+          'Content-Length': String(fStat.size),
+          'Content-Type': FONT_MIME_BY_EXT[fontExt],
+        });
+        if (req.method === 'HEAD') {
+          res.end();
+          return;
+        }
+        fs.createReadStream(fontFullPath).pipe(res);
+        return;
+      }
+
+      if (!videoMeta || !stat || reqPath !== routePath) {
         res.writeHead(404);
         res.end('Not Found');
         return;
@@ -224,10 +273,6 @@ export function startLocalVideoServer(videoFilePath, allowedRoots) {
 
       const fileSize = stat.size;
       const rangeHeader = req.headers.range;
-      const securityHeaders = {
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'no-store',
-      };
 
       if (rangeHeader) {
         const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
@@ -257,7 +302,7 @@ export function startLocalVideoServer(videoFilePath, allowedRoots) {
           res.end();
           return;
         }
-        fs.createReadStream(resolved, { start, end }).pipe(res);
+        fs.createReadStream(videoMeta.resolved, { start, end }).pipe(res);
         return;
       }
 
@@ -271,7 +316,7 @@ export function startLocalVideoServer(videoFilePath, allowedRoots) {
         res.end();
         return;
       }
-      fs.createReadStream(resolved).pipe(res);
+      fs.createReadStream(videoMeta.resolved).pipe(res);
     });
 
     server.on('error', rejectPromise);
@@ -279,7 +324,9 @@ export function startLocalVideoServer(videoFilePath, allowedRoots) {
       const addr = server.address();
       const port = typeof addr === 'object' && addr ? addr.port : 0;
       resolvePromise({
-        url: `http://127.0.0.1:${port}${routePath}`,
+        url: routePath ? `http://127.0.0.1:${port}${routePath}` : '',
+        fontUrlFor: (storedFilename) =>
+          fontsDir ? `http://127.0.0.1:${port}${fontRoutePrefix}${storedFilename}` : '',
         close: () =>
           new Promise((done) => {
             server.close(() => done());
@@ -289,10 +336,30 @@ export function startLocalVideoServer(videoFilePath, allowedRoots) {
   });
 }
 
+function findCustomFontInDir(fontsDir, customFontId, fontFamily) {
+  if (!fontsDir || !fs.existsSync(fontsDir)) return null;
+  const regPath = path.join(fontsDir, 'registry.json');
+  if (!fs.existsSync(regPath)) return null;
+  try {
+    const entries = JSON.parse(fs.readFileSync(regPath, 'utf8'));
+    if (!Array.isArray(entries)) return null;
+    const match =
+      (customFontId && entries.find((e) => e && e.id === customFontId)) ||
+      entries.find((e) => e && e.fontFamily === fontFamily);
+    if (match && typeof match.storedFilename === 'string') {
+      return match;
+    }
+  } catch {
+    // ignore corrupt registry
+  }
+  return null;
+}
+
 async function main() {
   const videoArg = getArg('--video');
   const captionsArg = getArg('--captions');
   const styleArg = getArg('--style');
+  const fontsDirArg = getArg('--fonts-dir');
   const outputArg = getArg('--output', path.resolve(__dirname, '../output/kinetic-reel.mp4'));
   const composition = getArg('--composition', 'PersianReel');
   const concurrency = getArg('--concurrency', process.env.REMOTION_CONCURRENCY || '2');
@@ -309,20 +376,33 @@ async function main() {
   const style =
     styleArg && fs.existsSync(styleArg) ? JSON.parse(fs.readFileSync(styleArg, 'utf8')) : {};
 
+  const customFontEntry = findCustomFontInDir(fontsDirArg, style.customFontId, style.fontFamily);
+
   let videoServer = null;
   let videoUrl = '';
+  let customFontUrl = '';
+  let customFontFormat = '';
   let probedDurationSec = null;
 
-  if (videoArg) {
-    videoServer = await startLocalVideoServer(videoArg);
-    videoUrl = videoServer.url;
-    probedDurationSec = probeVideoDurationSec(videoArg, ffprobeBin);
-    if (!probedDurationSec) {
-      await videoServer.close();
-      console.error('Source video failed ffprobe validation.');
-      process.exit(1);
+  if (videoArg || customFontEntry) {
+    videoServer = await startLocalVideoServer(videoArg || null, undefined, {
+      fontsDir: fontsDirArg || undefined,
+    });
+    if (videoArg) {
+      videoUrl = videoServer.url;
+      probedDurationSec = probeVideoDurationSec(videoArg, ffprobeBin);
+      if (!probedDurationSec) {
+        await videoServer.close();
+        console.error('Source video failed ffprobe validation.');
+        process.exit(1);
+      }
+      console.log(`[motion-studio] Streaming local video without copy via ${videoUrl}`);
     }
-    console.log(`[motion-studio] Streaming local video without copy via ${videoUrl}`);
+    if (customFontEntry) {
+      customFontUrl = videoServer.fontUrlFor(customFontEntry.storedFilename);
+      customFontFormat = customFontEntry.format || 'ttf';
+      console.log(`[motion-studio] Serving custom font "${customFontEntry.fontFamily}" via ${customFontUrl}`);
+    }
   }
 
   const maxCaptionEndMs = captions.reduce((m, c) => Math.max(m, Number(c.endMs) || 0), 3000);
@@ -341,12 +421,14 @@ async function main() {
     captions,
     preset: style.preset || 'kinetic-box',
     fontFamily: style.fontFamily || 'Vazirmatn',
+    customFontUrl: customFontUrl || undefined,
+    customFontFormat: customFontFormat || undefined,
     fontSize: Number(style.fontSize) || 64,
     verticalPosition: Number(style.verticalPosition) || 74,
-    textColor: style.textColor || '#F8FAFC',
-    activeColor: style.activeColor || '#F59E0B',
-    emphasisColor: style.emphasisColor || '#FB7185',
-    boxColor: style.boxColor || '#F59E0B',
+    textColor: style.textColor || '#FDF2F8',
+    activeColor: style.activeColor || '#F472B6',
+    emphasisColor: style.emphasisColor || '#F43F8E',
+    boxColor: style.boxColor || '#F472B6',
     activeScale: Number(style.activeScale) || 1.14,
     combineWithinMs: 950,
     durationInFrames,

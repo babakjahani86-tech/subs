@@ -1,48 +1,51 @@
 /* ============================================================================
- * Sonic Studio Design System — Semantic Token Contract
+ * Pink Astryx Design System — Semantic Token Contract
  * Inspired by Meta Astryx (token-first, zero-hardcode, <16ms GPU-only motion)
- * Supports Daylight Studio (default light) and Midnight Studio (dark)
+ * Default Light: Rose Porcelain | Dark: Velvet Rose
+ * Selectable Pink Palettes: rose-berry | sakura | velvet-magenta
  * ============================================================================ */
 
 :root,
 [data-theme='light'] {
   color-scheme: light;
 
-  /* Core Surfaces — Daylight Studio (Default) */
-  --bg-canvas: #F7F7F5;
+  /* Core Surfaces — Rose Porcelain (Default Light) */
+  --bg-canvas: #FDF8FA;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #EFEFED;
-  --bg-hover: #E6E6E2;
-  --bg-stage: #16181E;
-  --bg-stage-elevated: rgba(22, 24, 30, 0.86);
-  --bg-popover: rgba(255, 255, 255, 0.92);
-  --bg-scrim: rgba(17, 19, 24, 0.44);
-  --bg-code: #F1F2F0;
+  --bg-subtle: #F7EDF2;
+  --bg-hover: #F1E0E9;
+  --bg-stage: #161218;
+  --bg-stage-elevated: rgba(22, 18, 24, 0.88);
+  --bg-popover: rgba(255, 255, 255, 0.94);
+  --bg-scrim: rgba(22, 14, 19, 0.44);
+  --bg-code: #F8F0F4;
 
   /* Hairline Borders */
-  --border-subtle: rgba(17, 19, 24, 0.08);
-  --border-strong: rgba(17, 19, 24, 0.16);
-  --border-stage: rgba(255, 255, 255, 0.12);
+  --border-subtle: rgba(136, 19, 55, 0.09);
+  --border-strong: rgba(190, 24, 93, 0.22);
+  --border-stage: rgba(253, 242, 248, 0.14);
 
   /* Typography Ink (WCAG AA+ on --bg-surface and --bg-canvas) */
-  --text-primary: #121417;
-  --text-secondary: #575D69;
-  --text-muted: #6C727F;
+  --text-primary: #1F1219;
+  --text-secondary: #6B4D5C;
+  --text-muted: #9E7F8F;
   --text-on-accent: #FFFFFF;
-  --text-on-stage: #F3F5F8;
-  --text-on-stage-muted: rgba(243, 245, 248, 0.64);
-  --text-on-swatch-dark: #0B0D11;
+  --text-on-stage: #FDF2F8;
+  --text-on-stage-muted: rgba(253, 242, 248, 0.66);
+  --text-on-swatch-dark: #161218;
 
-  /* Sonic Accent & Acoustic Signal Palette */
-  --accent-primary: #2B5BFF;
-  --accent-primary-hover: #1E4BE6;
-  --accent-soft: rgba(43, 91, 255, 0.10);
-  --accent-border: rgba(43, 91, 255, 0.28);
+  /* Palette 1 (Default): Rose Berry — Light */
+  --accent-primary: #E11D74;
+  --accent-primary-hover: #BE185D;
+  --accent-soft: rgba(225, 29, 116, 0.10);
+  --accent-border: rgba(225, 29, 116, 0.28);
+  --accent-secondary: #F472B6;
 
-  --sonic-peak: #FF4D2E;
-  --sonic-peak-soft: rgba(255, 77, 46, 0.12);
-  --sonic-mid: #00A896;
-  --sonic-mid-soft: rgba(0, 168, 150, 0.12);
+  /* Acoustic / Signal Tokens Harmonized with Pink Astryx */
+  --sonic-peak: var(--accent-primary);
+  --sonic-peak-soft: var(--accent-soft);
+  --sonic-mid: var(--accent-secondary);
+  --sonic-mid-soft: rgba(244, 114, 182, 0.14);
 
   /* Semantic Status (Always paired with explicit text/icon) */
   --status-ok: #15803D;
@@ -56,24 +59,29 @@
   --status-err-border: rgba(220, 38, 38, 0.26);
 
   /* Waveform Scrubber Tokens */
-  --wave-unplayed: rgba(243, 245, 248, 0.26);
-  --wave-played: #00A896;
-  --wave-active: #FF4D2E;
+  --wave-unplayed: rgba(253, 242, 248, 0.24);
+  --wave-played: var(--accent-secondary);
+  --wave-active: var(--accent-primary);
+
+  /* Palette Picker Preview Dots (Token-only, zero hex in TSX) */
+  --palette-rose-berry: #E11D74;
+  --palette-sakura: #EC4899;
+  --palette-velvet-magenta: #C026D3;
 
   /* Caption Highlight Swatches (CSS token representation for StyleInspector) */
-  --swatch-cobalt: #2B5BFF;
+  --swatch-rose: #F472B6;
+  --swatch-berry: #E11D74;
+  --swatch-magenta: #E879F9;
   --swatch-amber: #F59E0B;
-  --swatch-peak: #FF4D2E;
-  --swatch-mid: #00A896;
-  --swatch-lemon: #EAB308;
+  --swatch-lemon: #FDE047;
 
-  /* Minimal Single-Level Shadows (No heavy blurred glow stacks) */
-  --shadow-panel: 0 1px 2px rgba(17, 19, 24, 0.04);
-  --shadow-popover: 0 12px 32px rgba(17, 19, 24, 0.14), 0 2px 6px rgba(17, 19, 24, 0.06);
-  --shadow-stage: 0 18px 40px rgba(17, 19, 24, 0.18);
-  --shadow-control: 0 1px 2px rgba(17, 19, 24, 0.08);
-  --scrollbar-thumb: rgba(17, 19, 24, 0.16);
-  --scrollbar-thumb-hover: rgba(17, 19, 24, 0.30);
+  /* Minimal Single-Level Shadows (Zero heavy blurred glow stacks) */
+  --shadow-panel: 0 1px 2px rgba(31, 18, 25, 0.04);
+  --shadow-popover: 0 12px 32px rgba(31, 18, 25, 0.14), 0 2px 6px rgba(136, 19, 55, 0.07);
+  --shadow-stage: 0 18px 40px rgba(22, 14, 19, 0.22);
+  --shadow-control: 0 1px 2px rgba(31, 18, 25, 0.08);
+  --scrollbar-thumb: rgba(136, 19, 55, 0.16);
+  --scrollbar-thumb-hover: rgba(190, 24, 93, 0.32);
 
   /* 4px Spatial Scale */
   --space-1: 4px;
@@ -98,44 +106,66 @@
   --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--accent-primary);
 }
 
+/* Palette 2: Sakura — Light */
+[data-theme='light'][data-pink-palette='sakura'],
+:root[data-pink-palette='sakura'] {
+  --accent-primary: #EC4899;
+  --accent-primary-hover: #DB2777;
+  --accent-soft: rgba(236, 72, 153, 0.11);
+  --accent-border: rgba(236, 72, 153, 0.30);
+  --accent-secondary: #F9A8D4;
+}
+
+/* Palette 3: Velvet Magenta — Light */
+[data-theme='light'][data-pink-palette='velvet-magenta'],
+:root[data-pink-palette='velvet-magenta'] {
+  --accent-primary: #C026D3;
+  --accent-primary-hover: #A21CAF;
+  --accent-soft: rgba(192, 38, 211, 0.10);
+  --accent-border: rgba(192, 38, 211, 0.28);
+  --accent-secondary: #E879F9;
+}
+
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Core Surfaces — Midnight Studio */
-  --bg-canvas: #0B0D11;
-  --bg-surface: #13161C;
-  --bg-subtle: #1B1F28;
-  --bg-hover: #242A36;
-  --bg-stage: #07080B;
-  --bg-stage-elevated: rgba(19, 22, 28, 0.88);
-  --bg-popover: rgba(19, 22, 28, 0.94);
-  --bg-scrim: rgba(4, 5, 8, 0.72);
-  --bg-code: #0D1016;
+  /* Core Surfaces — Velvet Rose (Dark) */
+  --bg-canvas: #0F0A0E;
+  --bg-surface: #181117;
+  --bg-subtle: #231822;
+  --bg-hover: #2E202C;
+  --bg-stage: #090609;
+  --bg-stage-elevated: rgba(24, 17, 23, 0.90);
+  --bg-popover: rgba(24, 17, 23, 0.95);
+  --bg-scrim: rgba(9, 6, 9, 0.74);
+  --bg-code: #140D13;
 
   /* Hairline Borders */
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-stage: rgba(255, 255, 255, 0.10);
+  --border-subtle: rgba(244, 114, 182, 0.12);
+  --border-strong: rgba(244, 114, 182, 0.28);
+  --border-stage: rgba(244, 114, 182, 0.16);
 
   /* Typography Ink (WCAG AA+ with optical legibility on dark surfaces) */
-  --text-primary: #F3F5F8;
-  --text-secondary: #9BA3B4;
-  --text-muted: #7C8598;
+  --text-primary: #FDF2F8;
+  --text-secondary: #C9A5B8;
+  --text-muted: #8C6A7D;
   --text-on-accent: #FFFFFF;
-  --text-on-stage: #F3F5F8;
-  --text-on-stage-muted: rgba(243, 245, 248, 0.62);
-  --text-on-swatch-dark: #0B0D11;
+  --text-on-stage: #FDF2F8;
+  --text-on-stage-muted: rgba(253, 242, 248, 0.64);
+  --text-on-swatch-dark: #0F0A0E;
 
-  /* Sonic Accent & Acoustic Signal Palette */
-  --accent-primary: #5B82FF;
-  --accent-primary-hover: #6E91FF;
-  --accent-soft: rgba(91, 130, 255, 0.16);
-  --accent-border: rgba(91, 130, 255, 0.36);
+  /* Palette 1 (Default): Rose Berry — Dark */
+  --accent-primary: #F43F8E;
+  --accent-primary-hover: #FB60A3;
+  --accent-soft: rgba(244, 63, 142, 0.18);
+  --accent-border: rgba(244, 63, 142, 0.38);
+  --accent-secondary: #F9A8D4;
 
-  --sonic-peak: #FF6347;
-  --sonic-peak-soft: rgba(255, 99, 71, 0.16);
-  --sonic-mid: #14D3BC;
-  --sonic-mid-soft: rgba(20, 211, 188, 0.15);
+  /* Acoustic / Signal Tokens */
+  --sonic-peak: var(--accent-primary);
+  --sonic-peak-soft: var(--accent-soft);
+  --sonic-mid: var(--accent-secondary);
+  --sonic-mid-soft: rgba(249, 168, 212, 0.16);
 
   /* Semantic Status */
   --status-ok: #22C55E;
@@ -149,25 +179,50 @@
   --status-err-border: rgba(248, 113, 113, 0.32);
 
   /* Waveform Scrubber Tokens */
-  --wave-unplayed: rgba(243, 245, 248, 0.22);
-  --wave-played: #14D3BC;
-  --wave-active: #FF6347;
+  --wave-unplayed: rgba(253, 242, 248, 0.22);
+  --wave-played: var(--accent-secondary);
+  --wave-active: var(--accent-primary);
+
+  /* Palette Picker Preview Dots — Dark */
+  --palette-rose-berry: #F43F8E;
+  --palette-sakura: #F472B6;
+  --palette-velvet-magenta: #E879F9;
 
   /* Caption Highlight Swatches */
-  --swatch-cobalt: #5B82FF;
+  --swatch-rose: #F472B6;
+  --swatch-berry: #F43F8E;
+  --swatch-magenta: #E879F9;
   --swatch-amber: #F59E0B;
-  --swatch-peak: #FF6347;
-  --swatch-mid: #14D3BC;
-  --swatch-lemon: #EAB308;
+  --swatch-lemon: #FDE047;
 
   /* Minimal Single-Level Shadows */
-  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.24);
-  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.32);
-  --shadow-stage: 0 20px 44px rgba(0, 0, 0, 0.52);
-  --shadow-control: 0 1px 3px rgba(0, 0, 0, 0.36);
-  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
+  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.60), 0 2px 8px rgba(0, 0, 0, 0.34);
+  --shadow-stage: 0 20px 44px rgba(0, 0, 0, 0.56);
+  --shadow-control: 0 1px 3px rgba(0, 0, 0, 0.38);
+  --scrollbar-thumb: rgba(244, 114, 182, 0.20);
+  --scrollbar-thumb-hover: rgba(244, 114, 182, 0.36);
 
   /* Accessible Focus Ring */
   --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--accent-primary);
+}
+
+/* Palette 2: Sakura — Dark */
+[data-theme='dark'][data-pink-palette='sakura'] {
+  --accent-primary: #F472B6;
+  --accent-primary-hover: #F9A8D4;
+  --accent-soft: rgba(244, 114, 182, 0.18);
+  --accent-border: rgba(244, 114, 182, 0.38);
+  --accent-secondary: #FBCFE8;
+  --text-on-accent: #181117;
+}
+
+/* Palette 3: Velvet Magenta — Dark */
+[data-theme='dark'][data-pink-palette='velvet-magenta'] {
+  --accent-primary: #E879F9;
+  --accent-primary-hover: #F0ABFC;
+  --accent-soft: rgba(232, 121, 249, 0.18);
+  --accent-border: rgba(232, 121, 249, 0.38);
+  --accent-secondary: #F5D0FE;
+  --text-on-accent: #181117;
 }

@@ -21,8 +21,10 @@
         "./*"
       ]
     },
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist", "motion-studio", "asr-engine"]
+  "exclude": ["dist", "dist-server", "motion-studio", "asr-engine", "desktop"]
 }

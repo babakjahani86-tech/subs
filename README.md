@@ -1,6 +1,6 @@
 # کینتیک استودیو — پایپ‌لاین ۱۰۰٪ لوکال استخراج و موشن زیرنویس فارسی (ASUS ROG Strix G16 G614JU)
 
-معماری تفکیک‌شده و ۱۰۰٪ لوکال برای استخراج دقیق زیرنویس فارسی، هم‌ترازی کلمه‌به‌کلمه (~۴۰ms)، بازبینی ۱۵ ثانیه‌ای (QA Gate) و رندر موشن کینتیک با انکود سخت‌افزاری **NVIDIA NVENC**؛ بهینه‌شده برای سخت‌افزار **ASUS ROG Strix G16 (G614JU · RTX 4050 6GB VRAM · 16GB RAM)**.
+معماری تفکیک‌شده و ۱۰۰٪ لوکال برای استخراج دقیق زیرنویس فارسی، هم‌ترازی کلمه‌به‌کلمه (~۴۰ms)، بازبینی ۱۵ ثانیه‌ای (QA Gate)، **آپلود فونت دلخواه فارسی (`.ttf` / `.otf` / `.woff2`)** و رندر موشن کینتیک با انکود سخت‌افزاری **NVIDIA NVENC**؛ بهینه‌شده برای **ASUS ROG Strix G16 (G614JU · RTX 4050 6GB VRAM · 16GB RAM)** و مجهز به **دیزاین‌سیستم Pink Astryx** (حالت روشن `Rose Porcelain`، حالت تاریک `Velvet Rose` و ۳ پالت صورتی قابل تعویض با یک کلیک).
 
 ---
 
@@ -8,101 +8,97 @@
 
 ```text
 .
-├── asr-engine/                   # سرویس پایتون 3.11 ایزوله (CUDA 12.8 + uv)
-│   ├── pyproject.toml            # وابستگی‌های faster-whisper, whisperx[fast], silero-vad, stable-ts (hazm اختیاری)
+├── asr-engine/                   # سرویس پایتون 3.11 ایزوله (CUDA 12.8 + uv + Ruff)
+│   ├── pyproject.toml            # وابستگی‌های faster-whisper, whisperx[fast], silero-vad, stable-ts + تنظیمات Ruff
+│   ├── uv.lock                   # قفل نسخه تکرارپذیر وابستگی‌های پایتون (uv sync)
 │   ├── requirements.txt          # نسخه pip/uv همراه با --extra-index-url cu128 (ضد بازنویسی PyTorch CPU)
 │   ├── vram_guard.py             # تخلیه اجباری VRAM بین مراحل (سقف زیر ۴.۵ گیگابایت)
 │   ├── persian_normalizer.py     # نرمال‌ساز فارسی بدون وابستگی (Regex + ZWNJ برای می/نمی/ها) + پشتیبانی اختیاری Hazm
 │   ├── pipeline.py               # پایپ‌لاین ترتیبی CLI + حالت --realign-text با stable-ts
 │   └── watch_folder.py           # رصد خودکار پوشه input/ و ارسال خروجی به output/
-├── motion-studio/                # سرویس ایزوله رندر Remotion (Node + pnpm)
+├── motion-studio/                # سرویس ایزوله رندر Remotion (Node 22/24 LTS + pnpm 10+)
 │   ├── package.json              # remotion + @remotion/captions
 │   ├── remotion.config.ts        # قفل concurrency=2 برای رم ۱۶ گیگابایتی + ANGLE
-│   ├── render-nvenc.mjs          # سرور HTTP محلی (Range 206) + رندر بدون Double Encoding (Lossless -> NVENC یا تک‌پاس)
+│   ├── render-nvenc.mjs          # سرور HTTP محلی (Range 206 + سرو فونت‌های کاربر روی 127.0.0.1) + رندر بدون Double Encoding
 │   └── src/
 │       ├── index.ts
-│       ├── Root.tsx              # calculateMetadata پویا + کامپوزیشن‌های PersianReel (9:16), PersianSquare (1:1), PersianWide (16:9)
-│       └── PersianCaptionComposition.tsx
-├── .claude/skills/               # ۳ اسکیل اختصاصی ایجنت در ریشه مخزن
+│       ├── Root.tsx              # calculateMetadata پویا + PersianReel (9:16), PersianSquare (1:1), PersianWide (16:9)
+│       └── PersianCaptionComposition.tsx  # لود پویا فونت دلخواه با delayRender + FontFace
+├── .claude/skills/               # ۴ اسکیل اختصاصی ایجنت در ریشه مخزن
 │   ├── persian-rtl-captions/SKILL.md
 │   ├── vram-6gb-orchestrator/SKILL.md
-│   └── g614ju-render-profile/SKILL.md
-├── desktop/                      # پوسته دسکتاپ امن Electron (KineticStudio.exe) و Provisioner ایزوله
+│   ├── g614ju-render-profile/SKILL.md
+│   └── pink-astryx-design/SKILL.md        # قرارداد دیزاین‌سیستم Pink Astryx (Zero-Hardcode + Dual Theme + 3 Pink Palettes)
+├── desktop/                      # پوسته دسکتاپ امن Electron 35+ (KineticStudio.exe) و Provisioner ایزوله
 │   ├── main.mjs                  # پورت آزاد 127.0.0.1، توکن ۲۵۶ بیتی، CSP/Sandbox و بستن درخت پروسس‌ها
 │   ├── preload.cjs               # پل حداقلی contextBridge بدون دسترسی Node.js
+│   ├── after-pack-fuses.mjs      # فعال‌سازی Electron Fuses (RunAsNode: false, OnlyLoadAppFromAsar: true)
 │   ├── provisioner.mjs           # دانلودر ایزوله با Resume، پروکسی، آینه HF و تایید SHA-256
-│   ├── runtime-manifest.json     # فهرست رسمی HTTPS و SHA-256 ابزارهای runtime/
-│   ├── electron-builder.json     # تنظیمات بیلد خروجی dist-installer/KineticStudio-Setup.exe
+│   ├── runtime-manifest.json     # فهرست رسمی HTTPS و SHA-256 ابزارهای runtime/ (Node 22 LTS)
+│   ├── electron-builder.json     # تنظیمات بیلد خروجی dist-installer/KineticStudio-Setup.exe + afterPack Fuses
 │   └── package.json
 ├── installer/                    # نصب‌کننده ویندوز NSIS
 │   └── kinetic-studio.nsi        # نصب بدون Admin در %LOCALAPPDATA%\KineticStudio + ساخت uninstall.exe
 ├── public/fonts/                 # فونت‌های ۱۰۰٪ آفلاین فارسی (.woff2: Vazirmatn, Lalezar, JetBrains Mono)
 ├── scripts/                      # اسکریپت‌های چک سخت‌افزار، نصب و بیلد .exe
-│   ├── build-exe.mjs             # بیلد کامل dist/ + dist-server/server.mjs + KineticStudio-Setup.exe
-│   ├── check-env.ps1             # تست CUDA 12.8, torch.cuda, NVENC, libass, Python/uv, Node/pnpm در ویندوز ۱۱
+│   ├── build-exe.mjs             # بیلد کامل dist/ + dist-server/server.mjs + چک Node 22+ & Fuses + KineticStudio-Setup.exe
+│   ├── check-env.ps1             # تست CUDA 12.8, torch.cuda, NVENC, libass, Python/uv, Node 22+/pnpm در ویندوز ۱۱
 │   ├── check-env.sh              # تست محیط در لینوکس / WSL2
 │   └── setup-g614ju.ps1          # نصب یک‌مرحله‌ای با Python 3.11 + گیت تایید اجباری CUDA
 ├── input/                        # پوشه ورودی Watch Folder (ویدیوها در gitignore)
 ├── output/                       # پوشه خروجی ویدیوهای نهایی MP4 (ویدیوها در gitignore)
-├── server.ts                     # سرور Express سخت‌سازی‌شده (فقط 127.0.0.1 + X-Kinetic-Token + ffprobe)
-└── src/                          # رابط Apple Liquid Glass، ویرایشگر QA Gate و جادوگر نصب/تست خودکار
+├── server.ts                     # سرور Express سخت‌سازی‌شده (127.0.0.1 + X-Kinetic-Token + Zod + Streaming Uploads + Custom Fonts)
+└── src/                          # رابط Pink Astryx (TypeScript Strict)، آپلود فونت دلخواه، ویرایشگر QA Gate و جادوگر نصب
 ```
 
 ---
 
-## پیش‌نیازهای سخت‌افزاری و نرم‌افزاری (G614JU)
+## پیش‌نیازهای سخت‌افزاری و نرم‌افزاری (G614JU · استاندارد ۲۰۲۶)
 
 1. **درایور جدید NVIDIA** + **CUDA Toolkit 12.8** (توصیه رسمی WhisperX) و `cuDNN 9`
-2. **FFmpeg (Full Build)** با پشتیبانی از `h264_nvenc` / `hevc_nvenc` و `libass` (HarfBuzz RTL)
-3. **Python 3.11** (توصیه‌شده برای سازگاری کامل با چرخ‌های ویندوز) + مدیر محیط **[uv](https://docs.astral.sh/uv/)**
-4. **Node.js 20/22 LTS** + **pnpm**
+2. **FFmpeg (Full Build)** با پشتیبانی از `h264_nvenc` / `hevc_nvenc` و `libass` (HarfBuzz RTL + `fontsdir`)
+3. **Python 3.11** + مدیر محیط **[uv](https://docs.astral.sh/uv/)** (با `uv.lock` و **Ruff**)
+4. **Node.js 22 یا 24 LTS** + **pnpm 10+**
 
 ---
 
-## ۱. بیلد نسخه دسکتاپ ویندوز (`KineticStudio-Setup.exe`) و `uninstall.exe`
+## ۱. دیزاین‌سیستم Pink Astryx و آپلود فونت دلخواه
+
+- **دو تم هماهنگ + ۳ پالت صورتی قابل تعویض با یک کلیک:**
+  - حالت روشن پیش‌فرض **Rose Porcelain** (`#FDF8FA` / `#FFFFFF`) و حالت تاریک **Velvet Rose** (`#0F0A0E` / `#181117`) با تعویض فوری (`Ctrl+Shift+T`) و صفر چشمک (Zero-FOUC via `public/theme-init.js`).
+  - ۳ پالت صورتی حرفه‌ای در هدر بالا: **رزِ بری (`rose-berry`)**، **ساکورا (`sakura`)** و **مگنتای مخملی (`velvet-magenta`)** — صفر رنگ هاردکدشده در کامپوننت‌های `.tsx`.
+- **آپلود و مدیریت فونت دلخواه (`.ttf` / `.otf` / `.woff2` تا ۱۵ مگابایت):**
+  - اعتبارسنجی امنیتی با **Magic Bytes واقعی** (`00 01 00 00` / `true` / `OTTO` / `wOF2`) و استخراج خودکار نام واقعی فونت از جدول باینری SFNT `name`.
+  - پیش‌نمایش آنی روی ویدیو با Browser `FontFace` API، سرو روی `127.0.0.1` برای **Remotion** و ارسال مسیر `fontsdir=` ایمن‌شده به **FFmpeg `libass`**.
+
+---
+
+## ۲. بیلد نسخه دسکتاپ ویندوز (`KineticStudio-Setup.exe`) و `uninstall.exe`
 
 برای ساخت نصب‌کننده آماده ویندوز ۱۱ (خروجی در `dist-installer/KineticStudio-Setup.exe`):
 
 ```powershell
-# ۱. نصب وابستگی‌های ریشه
+# ۱. نصب وابستگی‌های ریشه (نیازمند Node 22+ و pnpm 10+)
 pnpm install
 
-# ۲. بیلد فرانت‌اند (dist/)، سرور Production (dist-server/server.mjs) و نصب‌کننده NSIS
+# ۲. بیلد فرانت‌اند (dist/)، سرور Production (dist-server/server.mjs)، اعمال Electron Fuses و نصب‌کننده NSIS
 pnpm run build:exe
 ```
 
 ### ویژگی‌های نصب‌کننده و حذف کامل (`uninstall.exe`)
 - **نصب بدون نیاز به Administrator:** در مسیر `%LOCALAPPDATA%\KineticStudio` نصب می‌شود (امنیت بالاتر و بدون خطای دسترسی ویندوز ۱۱).
-- **حجم بهینه نصب‌کننده (~۱۰۰ تا ۲۵۰ مگابایت):** پوشه‌های `asr-engine/.venv`، `runtime/`، `input/` و `output/` در فایل نصب بسته‌بندی نمی‌شوند و پس از نصب توسط جادوگر ایزوله دانلود می‌گردند (کاملاً زیر سقف ۲ گیگابایتی NSIS).
-- **ساخت خودکار `uninstall.exe` در ریشه پوشه نصب** + ثبت در `Windows Settings → Apps` + شورتکات دسکتاپ و Start Menu.
-- **حذف تمیز و واقعی:** هنگام اجرای `uninstall.exe` ابتدا تمام پروسس‌های باز (`KineticStudio.exe`، `node`، `python`، `ffmpeg`، `chromium`) بسته می‌شوند و از کاربر پرسیده می‌شود آیا **مدل‌های هوش مصنوعی دانلودشده و محیط پایتون (`.venv` و `runtime/`، حدود ۶ گیگابایت)** نیز به‌طور کامل پاک شوند.
-- **هشدار عادی Windows SmartScreen:** به دلیل نبود گواهی امضای دیجیتال تجاری (Code Signing)، نمایش پیام `Windows protected your PC` در اولین اجرا طبیعی است و با کلیک روی `More info → Run anyway` اجرا می‌شود.
+- **سخت‌سازی Electron Fuses (`desktop/after-pack-fuses.mjs`):** غیرفعال‌سازی دائمی `RunAsNode`، `EnableNodeOptionsEnvironmentVariable`، `EnableNodeCliInspectArguments` و فعال‌سازی `OnlyLoadAppFromAsar` و `EnableCookieEncryption`.
+- **حجم بهینه نصب‌کننده (~۱۰۰ تا ۲۵۰ مگابایت):** پوشه‌های `asr-engine/.venv`، `runtime/`، `user-fonts/`، `input/` و `output/` در فایل نصب بسته‌بندی نمی‌شوند.
+- **ساخت خودکار `uninstall.exe`** + حذف اختیاری مدل‌های هوش مصنوعی و محیط پایتون (~۶ گیگابایت).
 
 ---
 
-## ۲. حالت دو-فازی اینترنت و جادوگر نصب و تست خودکار
-
-1. **فاز اول (نصب و دانلود یک‌باره با اینترنت):** از طریق **«جادوگر نصب و ۵ تست خودکار»** داخل برنامه (یا اجرای مستقیم `node desktop/provisioner.mjs`) ابزارهای مفقود (`uv`، `Python 3.11 + PyTorch CUDA 12.8`، `Node.js Portable`، `FFmpeg NVENC+libass`) و مدل‌های فارسی داخل پوشه ایزوله `runtime/` دانلود می‌شوند.
-   - پشتیبانی کامل از **پروکسی سیستم (`HTTPS_PROXY`)**، **آینه Hugging Face (`HF_ENDPOINT`)**، **ادامه دانلود (Resume)** و **تایید SHA-256** قبل از استخراج.
-2. **فاز دوم (استفاده روزمره ۱۰۰٪ آفلاین):** پس از نصب یک‌باره، تمام فونت‌های `.woff2` (`Vazirmatn` و `Lalezar` در `public/fonts/` و `motion-studio/public/fonts/`)، استخراج زیرنویس و رندر موشن بدون نیاز به اینترنت و بدون ارسال هیچ داده‌ای به خارج از لپ‌تاپ اجرا می‌شوند.
-3. **گیت ۵ تست خودکار پایان نصب (`POST /api/system/selftest`):**
-   - تست `torch.cuda.is_available()` و لود `cuDNN 9`
-   - تست انکود ۱ ثانیه‌ای واقعی FFmpeg با `h264_nvenc` (یا `libx264`) و فیلتر `libass`
-   - تست آزادسازی حافظه گرافیکی `asr-engine/vram_guard.py`
-   - تست سلامت سرور `127.0.0.1` و تایید مسدودسازی ۴۰۳ بدون هدر `X-Kinetic-Token`
-   - تست رندر ۱ فریم نمونه با `Remotion`
-
----
-
-## ۳. لایه‌های امنیتی پیاده‌سازی‌شده
+## ۳. لایه‌های امنیتی و عملکردی پیاده‌سازی‌شده
 
 - **محدودسازی مطلق شبکه روی `127.0.0.1`:** هم `server.ts` و هم سرور موقت Range 206 در `motion-studio/render-nvenc.mjs` صرفاً روی `127.0.0.1` با پورت آزاد بالا می‌آیند (هرگز `0.0.0.0`).
-- **محافظت در برابر CSRF و DNS Rebinding:** تولید توکن ۲۵۶ بیتی تصادفی در هر اجرا (`X-Kinetic-Token`) با مقایسه Constant-Time روی تمام مسیرهای `/api/*` و اعتبارسنجی دقیق هدرهای `Host` و `Origin` (بدون Wildcard CORS).
-- **جلوگیری از Command Injection:** حذف کامل `exec()`، `execSync()` و `shell: true` در کل سرور، اسکریپت رندر و دسکتاپ؛ تمامی فراخوانی‌ها صرفاً با `spawn`/`execFile` و آرایه آرگومان (`shell: false`).
-- **جلوگیری از Path Traversal:** قفل کردن تمام مسیرهای آپلود، دانلود و سرور Range 206 با `path.resolve` و `fs.realpathSync` در پوشه‌های مجاز.
-- **اعتبارسنجی فایل‌های ویدیو/صوت با `ffprobe`** و Escape کامل مسیر `.ass` در فیلتر FFmpeg.
-- **تایید HTTPS + SHA-256** برای تمامی دانلودهای Bootstrapper.
-- **سخت‌سازی Electron:** فعال بودن `contextIsolation: true`، `nodeIntegration: false`، `sandbox: true`، `Content-Security-Policy` سخت‌گیرانه و بستن کامل درخت پروسس‌های فرزند (`taskkill /T /F`) هنگام خروج.
+- **اعتبارسنجی Zod و Streaming Uploads:** تمامی مسیرهای `/api/*` با اسکیمای سخت‌گیرانه **Zod** (`src/server/schemas.ts`) و توکن ۲۵۶ بیتی (`X-Kinetic-Token`) محافظت می‌شوند و آپلود فونت و ویدیوهای حجیم بدون اشغال رم (`req` استریم مستقیم به دیسک) انجام می‌شود.
+- **TypeScript Strict Mode:** فعال بودن `"strict": true` و `"noUncheckedIndexedAccess": true` در سراسر پروژه.
+- **جلوگیری از Command Injection و Path Traversal:** حذف کامل `exec()`/`execSync()`/`shell: true`، قفل مسیرها با `resolveConfinedPath`، اعتبارسنجی فایل‌ها با `ffprobe` و Magic Bytes، و Escape کامل مسیرهای فیلتر FFmpeg.
 
 ---
 
@@ -118,4 +114,3 @@ pnpm run build:exe
 # اجرای حالت پوشه خودکار (Watch Folder)
 .\asr-engine\.venv\Scripts\python.exe asr-engine\watch_folder.py --auto-render --concurrency 2
 ```
-

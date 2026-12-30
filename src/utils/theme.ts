@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
+export type PinkPaletteId = 'rose-berry' | 'sakura' | 'velvet-magenta';
 
 export const THEME_STORAGE_KEY = 'kinetic_studio_theme';
+export const PINK_PALETTE_STORAGE_KEY = 'kinetic_studio_pink_palette';
 
 export function resolveTheme(
   preference: ThemePreference,
@@ -19,6 +21,13 @@ export function cycleThemePreference(current: ThemePreference): ThemePreference 
   if (current === 'light') return 'dark';
   if (current === 'dark') return 'system';
   return 'light';
+}
+
+export function normalizePinkPalette(raw: string | null | undefined): PinkPaletteId {
+  if (raw === 'sakura' || raw === 'velvet-magenta' || raw === 'rose-berry') {
+    return raw;
+  }
+  return 'rose-berry';
 }
 
 export function getSystemPrefersDark(): boolean {
@@ -41,6 +50,15 @@ export function readStoredThemePreference(): ThemePreference {
   return 'light';
 }
 
+export function readStoredPinkPalette(): PinkPaletteId {
+  if (typeof window === 'undefined') return 'rose-berry';
+  try {
+    return normalizePinkPalette(localStorage.getItem(PINK_PALETTE_STORAGE_KEY));
+  } catch {
+    return 'rose-berry';
+  }
+}
+
 export function applyThemeToDocument(preference: ThemePreference): ResolvedTheme {
   const resolved = resolveTheme(preference, getSystemPrefersDark());
   if (typeof document !== 'undefined') {
@@ -53,11 +71,20 @@ export function applyThemeToDocument(preference: ThemePreference): ResolvedTheme
   return resolved;
 }
 
+export function applyPinkPaletteToDocument(palette: PinkPaletteId): PinkPaletteId {
+  const safe = normalizePinkPalette(palette);
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.pinkPalette = safe;
+  }
+  return safe;
+}
+
 export function useTheme() {
   const [preference, setPreferenceState] = useState<ThemePreference>(readStoredThemePreference);
   const [resolved, setResolved] = useState<ResolvedTheme>(() =>
     resolveTheme(readStoredThemePreference(), getSystemPrefersDark())
   );
+  const [pinkPalette, setPinkPaletteState] = useState<PinkPaletteId>(readStoredPinkPalette);
 
   const setPreference = useCallback((next: ThemePreference) => {
     setPreferenceState(next);
@@ -67,6 +94,17 @@ export function useTheme() {
       // ignore storage errors
     }
     setResolved(applyThemeToDocument(next));
+  }, []);
+
+  const setPinkPalette = useCallback((next: PinkPaletteId) => {
+    const safe = normalizePinkPalette(next);
+    setPinkPaletteState(safe);
+    try {
+      localStorage.setItem(PINK_PALETTE_STORAGE_KEY, safe);
+    } catch {
+      // ignore storage errors
+    }
+    applyPinkPaletteToDocument(safe);
   }, []);
 
   const cycleTheme = useCallback(() => {
@@ -96,6 +134,10 @@ export function useTheme() {
     return () => mq.removeEventListener('change', onChange);
   }, [preference]);
 
+  useEffect(() => {
+    applyPinkPaletteToDocument(pinkPalette);
+  }, [pinkPalette]);
+
   // Global Ctrl+Shift+T keyboard shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -108,5 +150,5 @@ export function useTheme() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [cycleTheme]);
 
-  return { preference, resolved, setPreference, cycleTheme };
+  return { preference, resolved, setPreference, cycleTheme, pinkPalette, setPinkPalette };
 }

@@ -48,25 +48,25 @@ function drawDemoStudioBackdrop(
   currentTimeMs: number
 ) {
   const grad = ctx.createLinearGradient(0, 0, width, height);
-  grad.addColorStop(0, '#16181E');
-  grad.addColorStop(0.55, '#12151C');
-  grad.addColorStop(1, '#0B0D11');
+  grad.addColorStop(0, '#1C131B');
+  grad.addColorStop(0.55, '#140E15');
+  grad.addColorStop(1, '#0B070C');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle moving acoustic studio key-light vignette
+  // Subtle moving Velvet Rose studio key-light vignette
   const phase = (currentTimeMs / 4000) * Math.PI * 2;
   const cx = width * (0.5 + Math.cos(phase) * 0.08);
   const cy = height * (0.34 + Math.sin(phase) * 0.04);
-  const radial = ctx.createRadialGradient(cx, cy, 10, cx, cy, width * 0.7);
-  radial.addColorStop(0, 'rgba(43, 91, 255, 0.16)');
-  radial.addColorStop(0.55, 'rgba(0, 168, 150, 0.08)');
-  radial.addColorStop(1, 'rgba(11, 13, 17, 0)');
+  const radial = ctx.createRadialGradient(cx, cy, 10, cx, cy, width * 0.72);
+  radial.addColorStop(0, 'rgba(244, 63, 142, 0.17)');
+  radial.addColorStop(0.55, 'rgba(244, 114, 182, 0.09)');
+  radial.addColorStop(1, 'rgba(15, 10, 14, 0)');
   ctx.fillStyle = radial;
   ctx.fillRect(0, 0, width, height);
 
   // Minimal camera studio framing marks
-  ctx.strokeStyle = 'rgba(243, 245, 248, 0.12)';
+  ctx.strokeStyle = 'rgba(253, 242, 248, 0.14)';
   ctx.lineWidth = 1;
   const pad = 28;
   const tick = 14;
@@ -85,7 +85,7 @@ function drawDemoStudioBackdrop(
   ctx.lineTo(width - pad, height - pad - tick);
   ctx.stroke();
 
-  // Subtle audio-reactive visualizer bars (Sonic Mid & Sonic Peak)
+  // Subtle audio-reactive visualizer bars (Rose Berry & Sakura)
   const barCount = 28;
   const totalBarW = Math.min(width * 0.52, 260);
   const startX = (width - totalBarW) / 2;
@@ -99,10 +99,10 @@ function drawDemoStudioBackdrop(
     const h = 8 + wave * 42;
     ctx.fillStyle =
       i === Math.floor(barCount / 2)
-        ? 'rgba(255, 77, 46, 0.52)'
+        ? 'rgba(244, 63, 142, 0.62)'
         : i % 4 === 0
-        ? 'rgba(0, 168, 150, 0.42)'
-        : 'rgba(243, 245, 248, 0.20)';
+        ? 'rgba(244, 114, 182, 0.46)'
+        : 'rgba(253, 242, 248, 0.20)';
     drawRoundedRect(ctx, startX + i * step, centerY - h / 2, Math.max(2, step * 0.48), h, 2);
     ctx.fill();
   }
@@ -110,7 +110,7 @@ function drawDemoStudioBackdrop(
   // Quiet bottom contrast scrim for realistic caption legibility testing
   const scrim = ctx.createLinearGradient(0, height * 0.58, 0, height);
   scrim.addColorStop(0, 'rgba(0,0,0,0)');
-  scrim.addColorStop(1, 'rgba(7,8,11,0.70)');
+  scrim.addColorStop(1, 'rgba(9,6,9,0.72)');
   ctx.fillStyle = scrim;
   ctx.fillRect(0, height * 0.58, width, height * 0.42);
 }

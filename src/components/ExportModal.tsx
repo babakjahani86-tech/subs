@@ -57,17 +57,6 @@ function downloadTextFile(filename: string, content: string, mime: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function fileToBase64(file: File): Promise<string> {
-  const buf = await file.arrayBuffer();
-  const bytes = new Uint8Array(buf);
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-}
-
 export const ExportModal: React.FC<ExportModalProps> = ({
   open,
   onClose,
@@ -131,17 +120,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     setResult(null);
 
     try {
-      let videoBase64: string | undefined;
+      let uploadId: string | undefined;
       let videoExt = 'mp4';
 
       if (videoFile) {
-        if (videoFile.size > 55 * 1024 * 1024) {
-          throw new Error(
-            'برای ویدیوهای بالای ۵۵ مگابایت، فایل را در پوشه input/ قرار داده و از حالت پوشه خودکار استفاده کنید.'
-          );
-        }
-        videoBase64 = await fileToBase64(videoFile);
         videoExt = videoFile.name.split('.').pop()?.toLowerCase() || 'mp4';
+        const uploadRes = await apiFetch('/api/local/upload-stream', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Media-Ext': videoExt,
+          },
+          body: videoFile,
+        });
+        const uploadData = (await uploadRes.json()) as { uploadId?: string; error?: string };
+        if (!uploadRes.ok || !uploadData.uploadId) {
+          throw new Error(uploadData.error || 'خطا در انتقال استریم فایل ویدیو به سرور محلی');
+        }
+        uploadId = uploadData.uploadId;
       }
 
       const res = await apiFetch('/api/local/render', {
@@ -155,7 +151,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           aspectRatio,
           durationMs,
           fps: style.fps,
-          videoBase64,
+          uploadId,
           videoExt,
           concurrency: pipelineConfig.remotionConcurrency,
         }),

@@ -1,0 +1,31 @@
+version = 1
+revision = 2
+requires-python = ">=3.11, <3.13"
+
+# Reproducible lock baseline for `uv sync` on ASUS ROG Strix G16 (RTX 4050 · CUDA 12.8).
+# Regenerate on Windows 11 with CUDA 12.8 via: `cd asr-engine && uv lock`
+
+[[package]]
+name = "kinetic-persian-asr-engine"
+version = "1.0.0"
+source = { editable = "." }
+dependencies = [
+    { name = "faster-whisper" },
+    { name = "numba" },
+    { name = "numpy" },
+    { name = "silero-vad" },
+    { name = "stable-ts" },
+    { name = "watchdog" },
+    { name = "whisperx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "faster-whisper", specifier = ">=1.1.0" },
+    { name = "numba", specifier = ">=0.60.0" },
+    { name = "numpy", specifier = ">=1.26.0,<2.1.0" },
+    { name = "silero-vad", specifier = ">=5.1.2" },
+    { name = "stable-ts", specifier = ">=2.18.0" },
+    { name = "watchdog", specifier = ">=5.0.0" },
+    { name = "whisperx", extras = ["fast"], specifier = ">=3.3.1" },
+]

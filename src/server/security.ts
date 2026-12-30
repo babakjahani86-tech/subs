@@ -219,13 +219,13 @@ function isPrivateOrLoopbackHost(hostname: string): boolean {
 
   const ipType = net.isIP(lower);
   if (ipType === 4) {
-    const parts = lower.split('.').map(Number);
-    if (parts[0] === 127) return true;
-    if (parts[0] === 10) return true;
-    if (parts[0] === 169 && parts[1] === 254) return true;
-    if (parts[0] === 192 && parts[1] === 168) return true;
-    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
-    if (parts[0] === 0) return true;
+    const [p0, p1] = lower.split('.').map(Number);
+    if (p0 === 127) return true;
+    if (p0 === 10) return true;
+    if (p0 === 169 && p1 === 254) return true;
+    if (p0 === 192 && p1 === 168) return true;
+    if (p0 === 172 && p1 !== undefined && p1 >= 16 && p1 <= 31) return true;
+    if (p0 === 0) return true;
   }
   if (ipType === 6) {
     if (lower === '::1' || lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd')) {

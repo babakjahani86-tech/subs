@@ -125,14 +125,20 @@ export interface FfmpegRenderArgOptions {
   fps: number;
   durationSec: number;
   useNvenc: boolean;
+  fontsDir?: string | null;
 }
 
 /**
  * Pure builder for server-side FFmpeg argument arrays (zero shell interpolation).
  * Uses NVIDIA h264_nvenc when available on RTX 4050, or libx264 fallback otherwise.
+ * Appends escaped `:fontsdir=` when a custom user-fonts directory is supplied.
  */
 export function buildFfmpegAssRenderArgs(opts: FfmpegRenderArgOptions): string[] {
   const escapedAss = escapeFfmpegFilterPath(opts.assSubtitlePath);
+  const fontsDirClause = opts.fontsDir
+    ? `:fontsdir=${escapeFfmpegFilterPath(opts.fontsDir)}`
+    : '';
+  const assFilter = `ass=${escapedAss}${fontsDirClause}`;
   const safeWidth = Math.max(128, Math.min(3840, Math.round(opts.width)));
   const safeHeight = Math.max(128, Math.min(3840, Math.round(opts.height)));
   const safeFps = Math.max(15, Math.min(60, Math.round(opts.fps)));
@@ -142,17 +148,17 @@ export function buildFfmpegAssRenderArgs(opts: FfmpegRenderArgOptions): string[]
     args.push('-i', opts.inputVideoPath);
     args.push(
       '-vf',
-      `scale=${safeWidth}:${safeHeight}:force_original_aspect_ratio=increase,crop=${safeWidth}:${safeHeight},ass=${escapedAss}`
+      `scale=${safeWidth}:${safeHeight}:force_original_aspect_ratio=increase,crop=${safeWidth}:${safeHeight},${assFilter}`
     );
   } else {
-    // Studio solid dark backdrop when rendering demo project without an uploaded source video
+    // Studio Velvet Rose dark backdrop when rendering demo project without an uploaded source video
     args.push(
       '-f',
       'lavfi',
       '-i',
-      `color=c=0x0B0E14:s=${safeWidth}x${safeHeight}:d=${Math.max(1, opts.durationSec).toFixed(2)}:r=${safeFps}`
+      `color=c=0x161218:s=${safeWidth}x${safeHeight}:d=${Math.max(1, opts.durationSec).toFixed(2)}:r=${safeFps}`
     );
-    args.push('-vf', `ass=${escapedAss}`);
+    args.push('-vf', assFilter);
   }
 
   if (opts.useNvenc) {
@@ -206,11 +212,8 @@ export function probeLocalEnvironment(repoRoot: string): LocalPreflightStatus {
     driverVersion: '',
   };
   if (smi.status === 0 && smi.stdout.trim()) {
-    const [name, vramStr, driver] = smi.stdout
-      .trim()
-      .split('\n')[0]
-      .split(',')
-      .map((s) => s.trim());
+    const firstGpuLine = smi.stdout.trim().split('\n')[0] ?? '';
+    const [name, vramStr, driver] = firstGpuLine.split(',').map((s) => s.trim());
     gpu = {
       available: true,
       name: name || 'NVIDIA GPU',
@@ -228,7 +231,7 @@ export function probeLocalEnvironment(repoRoot: string): LocalPreflightStatus {
   let cuda = { available: false, version: '' };
   if (nvcc.status === 0) {
     const match = nvcc.stdout.match(/release\s+([\d.]+)/i);
-    cuda = { available: true, version: match ? match[1] : 'installed' };
+    cuda = { available: true, version: match?.[1] ?? 'installed' };
   }
 
   // 3. FFmpeg + h264_nvenc + libass
@@ -239,7 +242,7 @@ export function probeLocalEnvironment(repoRoot: string): LocalPreflightStatus {
   });
   let ffmpeg = { available: false, version: '', hasNvenc: false, hasLibass: false };
   if (ffVer.status === 0) {
-    const firstLine = (ffVer.stdout || '').split('\n')[0] || '';
+    const firstLine = (ffVer.stdout || '').split('\n')[0] ?? '';
     const vMatch = firstLine.match(/ffmpeg version\s+([^\s]+)/i);
     const enc = spawnSync(ffmpegBin, ['-hide_banner', '-encoders'], {
       encoding: 'utf8',
@@ -253,7 +256,7 @@ export function probeLocalEnvironment(repoRoot: string): LocalPreflightStatus {
     });
     ffmpeg = {
       available: true,
-      version: vMatch ? vMatch[1] : 'installed',
+      version: vMatch?.[1] ?? 'installed',
       hasNvenc: enc.status === 0 && /h264_nvenc/.test(enc.stdout || ''),
       hasLibass: flt.status === 0 && /\bass\b/.test(flt.stdout || ''),
     };
@@ -879,6 +882,7 @@ export async function runServerRemotionRender(params: {
   outputMp4Path: string;
   composition: 'PersianReel' | 'PersianSquare' | 'PersianWide';
   concurrency: number;
+  fontsDir?: string | null;
 }): Promise<void> {
   const scriptPath = path.join(params.repoRoot, 'motion-studio', 'render-nvenc.mjs');
   if (!fs.existsSync(scriptPath)) {
@@ -900,6 +904,9 @@ export async function runServerRemotionRender(params: {
   ];
   if (params.videoPath) {
     args.push('--video', params.videoPath);
+  }
+  if (params.fontsDir) {
+    args.push('--fonts-dir', params.fontsDir);
   }
 
   await execFileAsync(resolveNodeBinary(params.repoRoot), args, {

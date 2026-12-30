@@ -161,13 +161,38 @@ test('Windows 11 pre-build checks: SHA-256 manifest alignment, zip flattening, a
   assert.equal(manifest.components.node.stripComponents, 1);
   assert.equal(manifest.components.ffmpeg.stripComponents, 1);
 
-  // 3. NSIS extraResources never bundle .venv, runtime/, input/, output/, or motion-studio/node_modules
+  // 3. NSIS extraResources never bundle .venv, runtime/, input/, output/, user-fonts/, or motion-studio/node_modules
   const extra = builderCfg.extraResources as Array<{ from: string; filter?: string[] }>;
   const sources = extra.map((e) => e.from);
-  assert.equal(sources.some((s) => s.includes('runtime') || s.includes('input') || s.includes('output')), false);
+  assert.equal(
+    sources.some((s) => s.includes('runtime') || s.includes('input') || s.includes('output') || s.includes('user-fonts')),
+    false
+  );
   const asrRes = extra.find((e) => e.from.includes('asr-engine'));
   assert.ok(asrRes?.filter?.includes('!.venv/**'));
   const motionRes = extra.find((e) => e.from.includes('motion-studio'));
   assert.ok(motionRes?.filter?.includes('!node_modules/**'));
+
+  // 4. 2026 Hardening: Electron Fuses, Node 22+ LTS, TypeScript Strict, Zod validation, uv.lock + Ruff
+  assert.equal(builderCfg.asar, true);
+  assert.equal(builderCfg.afterPack, './after-pack-fuses.mjs');
+  const fusesJs = fs.readFileSync(path.join(REPO_ROOT, 'desktop', 'after-pack-fuses.mjs'), 'utf8');
+  assert.ok(fusesJs.includes('[FuseV1Options.RunAsNode]: false'));
+  assert.ok(fusesJs.includes('[FuseV1Options.OnlyLoadAppFromAsar]: true'));
+  assert.ok(fusesJs.includes('[FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false'));
+  assert.ok(fusesJs.includes('[FuseV1Options.EnableNodeCliInspectArguments]: false'));
+  assert.ok(fusesJs.includes('[FuseV1Options.EnableCookieEncryption]: true'));
+
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+  assert.equal(pkgJson.engines.node, '>=22.0.0');
+  assert.equal(pkgJson.engines.pnpm, '>=10.0.0');
+
+  const tsconfig = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'tsconfig.json'), 'utf8'));
+  assert.equal(tsconfig.compilerOptions.strict, true);
+  assert.equal(tsconfig.compilerOptions.noUncheckedIndexedAccess, true);
+
+  const pyproject = fs.readFileSync(path.join(REPO_ROOT, 'asr-engine', 'pyproject.toml'), 'utf8');
+  assert.ok(pyproject.includes('[tool.ruff]'));
+  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'asr-engine', 'uv.lock')), true);
 });
 
