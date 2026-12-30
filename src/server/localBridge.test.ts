@@ -121,3 +121,89 @@ test('render-nvenc.mjs serves local videos via ephemeral 127.0.0.1 HTTP 206 Rang
   }
 });
 
+test('escapeFfmpegFilterPath handles Windows %LOCALAPPDATA% paths with spaces and filter metacharacters', () => {
+  assert.equal(
+    escapeFfmpegFilterPath('C:\\Users\\Babak Jahani\\AppData\\Local\\KineticStudio\\user-fonts'),
+    'C\\:/Users/Babak\\ Jahani/AppData/Local/KineticStudio/user-fonts'
+  );
+  assert.equal(
+    escapeFfmpegFilterPath("D:\\clip[1];a=b,c'd\\sub.ass"),
+    "D\\:/clip\\[1\\]\\;a\\=b\\,c\\'d/sub.ass"
+  );
+});
+
+test('desktop/paths.mjs resolves all executable & writable directories strictly outside app.asar', async () => {
+  const { resolveDesktopPaths, getAppPath } = await import('../../desktop/paths.mjs');
+  const packaged = resolveDesktopPaths({
+    isPackaged: true,
+    resourcesPath: 'C:\\Users\\Demo\\AppData\\Local\\KineticStudio\\resources',
+    localAppData: 'C:\\Users\\Demo\\AppData\\Local',
+    platform: 'win32',
+  });
+
+  for (const [k, v] of Object.entries(packaged)) {
+    assert.equal(
+      String(v).toLowerCase().includes('app.asar'),
+      false,
+      `Expected ${k} to stay outside app.asar, got: ${v}`
+    );
+  }
+  assert.ok(packaged.userFontsDir.includes('KineticStudio'));
+  assert.ok(packaged.runtimeDir.includes('KineticStudio'));
+  assert.ok(packaged.provisionerScript.endsWith(path.join('desktop', 'provisioner.mjs')));
+  assert.ok(
+    getAppPath('user-fonts', { isPackaged: false, repoRoot: '/tmp/repo' }).endsWith(
+      path.join('repo', 'user-fonts')
+    )
+  );
+});
+
+test('scripts/self-audit.mjs generates valid SFNT TTF buffers and structured Markdown reports', async () => {
+  const { createMinimalValidTtfBuffer, buildDiagnosticMarkdown } = await import(
+    '../../scripts/self-audit.mjs'
+  );
+  const { detectFontFormatByMagicBytes, extractSfntFontFamily } = await import('./fontRegistry');
+
+  const ttf = createMinimalValidTtfBuffer('UnitTestFont');
+  assert.equal(detectFontFormatByMagicBytes(ttf), 'ttf');
+  assert.equal(extractSfntFontFamily(ttf), 'UnitTestFont');
+
+  const md = buildDiagnosticMarkdown({
+    version: '1.0.0',
+    ranAt: '2026-12-30T12:00:00.000Z',
+    totalDurationMs: 1234,
+    host: { platform: 'linux', arch: 'x64', nodeVersion: 'v22.0.0', appRoot: '/app', userDataRoot: '/app' },
+    counts: { total: 2, pass: 1, warn: 0, fail: 1 },
+    overallStatus: 'FAIL',
+    checks: [
+      {
+        index: 1,
+        id: 'ok-check',
+        title: 'تست سالم',
+        category: 'build',
+        status: 'PASS',
+        durationMs: 100,
+        summary: 'همه‌چیز سالم است',
+      },
+      {
+        index: 2,
+        id: 'bad-check',
+        title: 'تست خطادار',
+        category: 'security',
+        status: 'FAIL',
+        durationMs: 50,
+        summary: 'خطای نمونه',
+        file: 'server.ts',
+        error: 'Sample failure',
+        remediation: 'Fix server.ts',
+      },
+    ],
+    reportPaths: { json: 'reports/diagnostic-report.json', markdown: 'reports/diagnostic-report.md' },
+  });
+
+  assert.ok(md.includes('تست سالم'));
+  assert.ok(md.includes('لیست باگ‌های یافت‌شده (FAIL)'));
+  assert.ok(md.includes('`server.ts`'));
+  assert.ok(md.includes('Fix server.ts'));
+});
+

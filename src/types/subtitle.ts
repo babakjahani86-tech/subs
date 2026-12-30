@@ -255,3 +255,43 @@ export interface SelfTestReport {
   totalCount: number;
   gates: SelfTestGateResult[];
 }
+
+export type DiagnosticStatus = 'PASS' | 'WARN' | 'FAIL';
+
+export interface DiagnosticCheckResult {
+  index: number;
+  id: string;
+  title: string;
+  category: 'build' | 'gpu-asr' | 'render' | 'design' | 'security' | 'desktop';
+  status: DiagnosticStatus;
+  durationMs: number;
+  summary: string;
+  file?: string;
+  error?: string;
+  remediation?: string;
+}
+
+export interface DiagnosticReport {
+  version: string;
+  ranAt: string;
+  totalDurationMs: number;
+  host: {
+    platform: string;
+    arch: string;
+    nodeVersion: string;
+    appRoot: string;
+    userDataRoot: string;
+  };
+  counts: {
+    total: number;
+    pass: number;
+    warn: number;
+    fail: number;
+  };
+  overallStatus: DiagnosticStatus;
+  checks: DiagnosticCheckResult[];
+  reportPaths: {
+    json: string;
+    markdown: string;
+  };
+}

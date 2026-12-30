@@ -32,5 +32,6 @@ motion-studio/public/*.mov
 motion-studio/public/*.mkv
 motion-studio/public/*.webm
 
-# Browser verification artifacts
+# Browser verification artifacts & generated diagnostic reports
 .playwright-cli/
+reports/

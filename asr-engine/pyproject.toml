@@ -4,6 +4,8 @@ version = "1.0.0"
 description = "100% Local Persian ASR, WhisperX Forced Alignment, Silero VAD, and ZWNJ Normalization pipeline tuned for ASUS ROG Strix G16 (G614JU - RTX 4050 6GB VRAM)."
 requires-python = ">=3.11,<3.13"
 dependencies = [
+    "torch>=2.7.0",
+    "torchaudio>=2.7.0",
     "faster-whisper>=1.1.0",
     "whisperx[fast]>=3.3.1",
     "silero-vad>=5.1.2",
@@ -24,6 +26,11 @@ api = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
     "python-multipart>=0.0.17",
+]
+
+[tool.uv]
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
 ]
 
 [tool.uv.sources]

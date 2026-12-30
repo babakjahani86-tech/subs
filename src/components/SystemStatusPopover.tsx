@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { RefreshCw, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { Activity, RefreshCw, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import type { LocalPreflightStatus, PipelineConfig } from '../types/subtitle';
 import { analyzePipelineBudget } from '../utils/vramBudget';
 import { SonicPulseLoader } from './SonicPulseLoader';
@@ -14,6 +14,7 @@ interface SystemStatusPopoverProps {
   pipelineConfig: PipelineConfig;
   onOpenSettings: () => void;
   onOpenSetupWizard: () => void;
+  onOpenDiagnostics: () => void;
 }
 
 export const SystemStatusPopover: React.FC<SystemStatusPopoverProps> = ({
@@ -26,6 +27,7 @@ export const SystemStatusPopover: React.FC<SystemStatusPopoverProps> = ({
   pipelineConfig,
   onOpenSettings,
   onOpenSetupWizard,
+  onOpenDiagnostics,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const budget = useMemo(() => analyzePipelineBudget(pipelineConfig), [pipelineConfig]);
@@ -180,6 +182,19 @@ export const SystemStatusPopover: React.FC<SystemStatusPopoverProps> = ({
       </div>
 
       <div className="mt-4 space-y-2">
+        <button
+          type="button"
+          data-testid="open-diagnostics-btn"
+          onClick={() => {
+            onClose();
+            onOpenDiagnostics();
+          }}
+          className="sonic-btn-primary flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] py-2 text-[12px] font-medium"
+        >
+          <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+          تست کامل و گزارش سلامت (۱۲ مرحله)
+        </button>
+
         <button
           type="button"
           data-testid="open-setup-wizard-btn"

@@ -9,14 +9,14 @@
   },
   "files": [
     "main.mjs",
-    "preload.cjs",
-    "provisioner.mjs",
-    "runtime-manifest.json"
+    "paths.mjs",
+    "preload.cjs"
   ],
   "extraResources": [
     { "from": "../dist", "to": "app/dist" },
     { "from": "../dist-server", "to": "app/dist-server" },
     { "from": "../public/fonts", "to": "app/public/fonts" },
+    { "from": ".", "to": "app/desktop", "filter": ["provisioner.mjs", "paths.mjs", "runtime-manifest.json"] },
     { "from": "../asr-engine", "to": "app/asr-engine", "filter": ["**/*", "!.venv/**", "!__pycache__/**", "!.asr_tmp/**"] },
     { "from": "../motion-studio", "to": "app/motion-studio", "filter": ["**/*", "!node_modules/**", "!public/*.mp4", "!public/*.mov", "!public/*.mkv", "!public/*.webm", "!public/props-*.json", "!public/captions.json"] },
     { "from": "../scripts", "to": "app/scripts" }

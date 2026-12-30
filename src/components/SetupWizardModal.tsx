@@ -24,6 +24,7 @@ interface SetupWizardModalProps {
   onClose: () => void;
   preflight: LocalPreflightStatus | null;
   onRefreshPreflight: () => void;
+  onOpenDiagnostics?: () => void;
 }
 
 type WizardStep = 'detect' | 'provision' | 'selftest';
@@ -33,6 +34,7 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
   onClose,
   preflight,
   onRefreshPreflight,
+  onOpenDiagnostics,
 }) => {
   const [step, setStep] = useState<WizardStep>('detect');
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeProvisionStatus | null>(null);
@@ -576,13 +578,28 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
               </button>
             )}
             {step === 'selftest' && (
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-[var(--radius-pill)] border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-              >
-                بازگشت به استودیو
-              </button>
+              <>
+                {onOpenDiagnostics && (
+                  <button
+                    type="button"
+                    data-testid="wizard-open-diagnostics-btn"
+                    onClick={() => {
+                      onClose();
+                      onOpenDiagnostics();
+                    }}
+                    className="sonic-btn-primary rounded-[var(--radius-pill)] px-4 py-1.5 font-medium"
+                  >
+                    گزارش سلامت ۱۲ مرحله‌ای
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-[var(--radius-pill)] border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                >
+                  بازگشت به استودیو
+                </button>
+              </>
             )}
           </div>
         </div>

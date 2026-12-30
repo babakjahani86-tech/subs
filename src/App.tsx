@@ -34,6 +34,7 @@ import { WordQAEditor } from './components/WordQAEditor';
 import { ExportModal } from './components/ExportModal';
 import { SettingsSheet } from './components/SettingsSheet';
 import { SetupWizardModal } from './components/SetupWizardModal';
+import { DiagnosticReportModal } from './components/DiagnosticReportModal';
 import { apiFetch } from './utils/apiClient';
 
 const STORAGE_PROJECT_KEY = 'kinetic_persian_studio_project_v1';
@@ -101,6 +102,7 @@ export default function App() {
   const [pipelineConfig, setPipelineConfig] = useState<PipelineConfig>(loadInitialPipeline);
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [setupWizardOpen, setSetupWizardOpen] = useState(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
@@ -291,7 +293,7 @@ export default function App() {
   // Global Studio Shortcuts: Space (Play/Pause) & Ctrl+Z (Undo word edits)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (exportOpen || settingsOpen || setupWizardOpen) return;
+      if (exportOpen || settingsOpen || setupWizardOpen || diagnosticsOpen) return;
       const target = e.target as HTMLElement | null;
       const isEditingInput =
         target &&
@@ -316,7 +318,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [exportOpen, handleUndoWords, settingsOpen, setupWizardOpen, wordHistory.length]);
+  }, [diagnosticsOpen, exportOpen, handleUndoWords, settingsOpen, setupWizardOpen, wordHistory.length]);
 
   const handleSeek = useCallback(
     (ms: number) => {
@@ -764,6 +766,7 @@ export default function App() {
         busyLabel={busyLabel}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenSetupWizard={() => setSetupWizardOpen(true)}
+        onOpenDiagnostics={() => setDiagnosticsOpen(true)}
         onOpenExport={() => setExportOpen(true)}
       />
 
@@ -887,6 +890,13 @@ export default function App() {
         onClose={() => setSetupWizardOpen(false)}
         preflight={preflight}
         onRefreshPreflight={fetchPreflight}
+        onOpenDiagnostics={() => setDiagnosticsOpen(true)}
+      />
+
+      {/* 12-Stage Automated Self-Audit & Health Report Modal */}
+      <DiagnosticReportModal
+        open={diagnosticsOpen}
+        onClose={() => setDiagnosticsOpen(false)}
       />
     </div>
   );

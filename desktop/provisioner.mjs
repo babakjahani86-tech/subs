@@ -16,10 +16,22 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolveDesktopPaths } from './paths.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const APP_ROOT = path.resolve(__dirname, '..');
+const PATHS = resolveDesktopPaths({
+  isPackaged: process.env.KINETIC_DESKTOP === '1',
+  resourcesPath: process.env.KINETIC_APP_ROOT
+    ? path.dirname(process.env.KINETIC_APP_ROOT)
+    : path.resolve(__dirname, '..'),
+  repoRoot: process.env.KINETIC_APP_ROOT || path.resolve(__dirname, '..'),
+  explicitUserData: process.env.KINETIC_USER_DATA || '',
+});
+const APP_ROOT = process.env.KINETIC_APP_ROOT
+  ? path.resolve(process.env.KINETIC_APP_ROOT)
+  : path.resolve(__dirname, '..');
+const USER_DATA_ROOT = PATHS.userDataRoot;
 const MANIFEST = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'runtime-manifest.json'), 'utf8')
 );
@@ -174,7 +186,7 @@ async function main() {
     throw new Error('HF_ENDPOINT must use HTTPS.');
   }
 
-  const runtimeDir = path.join(APP_ROOT, 'runtime');
+  const runtimeDir = path.join(USER_DATA_ROOT, 'runtime');
   const downloadsDir = path.join(runtimeDir, '.downloads');
   fs.mkdirSync(downloadsDir, { recursive: true });
 
@@ -321,6 +333,23 @@ async function main() {
   }
 
   console.log('[provisioner] Isolated runtime provisioning completed successfully.');
+
+  if (process.argv.includes('--audit')) {
+    const auditScript = path.join(APP_ROOT, 'scripts', 'self-audit.mjs');
+    if (fs.existsSync(auditScript)) {
+      console.log('[provisioner] Running 12-stage Self-Audit & Diagnostic Suite...');
+      execFileSync(process.execPath, [auditScript], {
+        cwd: APP_ROOT,
+        env: {
+          ...childEnv,
+          KINETIC_APP_ROOT: APP_ROOT,
+          KINETIC_USER_DATA: USER_DATA_ROOT,
+        },
+        stdio: 'inherit',
+        shell: false,
+      });
+    }
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

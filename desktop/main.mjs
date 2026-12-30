@@ -5,16 +5,21 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { resolveDesktopPaths } from './paths.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const isPackaged = app.isPackaged;
-const APP_ROOT = isPackaged
-  ? path.join(process.resourcesPath, 'app')
-  : path.resolve(__dirname, '..');
+const DESKTOP_PATHS = resolveDesktopPaths({
+  isPackaged,
+  resourcesPath: process.resourcesPath,
+  repoRoot: path.resolve(__dirname, '..'),
+});
+const APP_ROOT = DESKTOP_PATHS.resourcesRoot;
+const USER_DATA_ROOT = DESKTOP_PATHS.userDataRoot;
 
-const SERVER_BUNDLE = path.join(APP_ROOT, 'dist-server', 'server.mjs');
+const SERVER_BUNDLE = path.join(DESKTOP_PATHS.distServerDir, 'server.mjs');
 const SESSION_TOKEN = crypto.randomBytes(32).toString('hex');
 
 let mainWindow = null;
@@ -39,13 +44,19 @@ function findFreeLoopbackPort() {
 }
 
 /**
- * Resolves isolated portable Node binary first, falling back to system Node.
+ * Resolves isolated portable Node binary first (checking both writable USER_DATA_ROOT
+ * and packaged resources APP_ROOT), falling back to system Node.
  */
 function resolveNodeExecutable() {
-  const isolatedWin = path.join(APP_ROOT, 'runtime', 'node', 'node.exe');
-  if (fs.existsSync(isolatedWin)) return isolatedWin;
-  const isolatedPosix = path.join(APP_ROOT, 'runtime', 'node', 'bin', 'node');
-  if (fs.existsSync(isolatedPosix)) return isolatedPosix;
+  const candidates = [
+    path.join(USER_DATA_ROOT, 'runtime', 'node', 'node.exe'),
+    path.join(USER_DATA_ROOT, 'runtime', 'node', 'bin', 'node'),
+    path.join(APP_ROOT, 'runtime', 'node', 'node.exe'),
+    path.join(APP_ROOT, 'runtime', 'node', 'bin', 'node'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
   return process.platform === 'win32' ? 'node.exe' : 'node';
 }
 
@@ -98,6 +109,11 @@ async function startProductionBackend() {
     );
   }
 
+  fs.mkdirSync(DESKTOP_PATHS.userFontsDir, { recursive: true });
+  fs.mkdirSync(DESKTOP_PATHS.runtimeDir, { recursive: true });
+  fs.mkdirSync(DESKTOP_PATHS.outputDir, { recursive: true });
+  fs.mkdirSync(DESKTOP_PATHS.reportsDir, { recursive: true });
+
   const port = await findFreeLoopbackPort();
   activeOrigin = `http://127.0.0.1:${port}`;
   const nodeBin = resolveNodeExecutable();
@@ -112,6 +128,7 @@ async function startProductionBackend() {
       NODE_ENV: 'production',
       KINETIC_DESKTOP: '1',
       KINETIC_APP_ROOT: APP_ROOT,
+      KINETIC_USER_DATA: USER_DATA_ROOT,
       KINETIC_TOKEN: SESSION_TOKEN,
       PORT: String(port),
     },

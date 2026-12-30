@@ -15,6 +15,8 @@ dependencies = [
     { name = "numpy" },
     { name = "silero-vad" },
     { name = "stable-ts" },
+    { name = "torch" },
+    { name = "torchaudio" },
     { name = "watchdog" },
     { name = "whisperx" },
 ]
@@ -26,6 +28,18 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26.0,<2.1.0" },
     { name = "silero-vad", specifier = ">=5.1.2" },
     { name = "stable-ts", specifier = ">=2.18.0" },
+    { name = "torch", specifier = ">=2.7.0", index = "https://download.pytorch.org/whl/cu128" },
+    { name = "torchaudio", specifier = ">=2.7.0", index = "https://download.pytorch.org/whl/cu128" },
     { name = "watchdog", specifier = ">=5.0.0" },
     { name = "whisperx", extras = ["fast"], specifier = ">=3.3.1" },
 ]
+
+[[package]]
+name = "torch"
+version = "2.7.0+cu128"
+source = { registry = "https://download.pytorch.org/whl/cu128" }
+
+[[package]]
+name = "torchaudio"
+version = "2.7.0+cu128"
+source = { registry = "https://download.pytorch.org/whl/cu128" }

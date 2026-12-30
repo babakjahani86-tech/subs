@@ -23,10 +23,18 @@ export function resolveIsolatedRuntimeBinary(
   candidates: string[],
   fallbackCmd: string
 ): { binPath: string; isolated: boolean } {
-  for (const rel of candidates) {
-    const full = path.join(repoRoot, 'runtime', rel);
-    if (fs.existsSync(full)) {
-      return { binPath: full, isolated: true };
+  const roots: string[] = [];
+  if (process.env.KINETIC_USER_DATA?.trim()) {
+    roots.push(path.resolve(process.env.KINETIC_USER_DATA.trim()));
+  }
+  roots.push(repoRoot);
+
+  for (const root of roots) {
+    for (const rel of candidates) {
+      const full = path.join(root, 'runtime', rel);
+      if (fs.existsSync(full)) {
+        return { binPath: full, isolated: true };
+      }
     }
   }
   return { binPath: fallbackCmd, isolated: false };
@@ -101,8 +109,9 @@ export function resolveNodeBinary(repoRoot?: string): string {
 }
 
 /**
- * Strictly escapes file paths for FFmpeg libass filtergraphs, stripping control characters
- * and escaping Windows drive colons, quotes, semicolons, brackets, and commas.
+ * Strictly escapes file paths for FFmpeg libass filtergraphs (`ass=` / `subtitles=` + `fontsdir=`),
+ * stripping control characters and escaping Windows backslashes, drive colons (`C\:`),
+ * spaces, equals signs, quotes, semicolons, brackets, and commas.
  */
 export function escapeFfmpegFilterPath(filePath: string): string {
   return filePath
@@ -112,6 +121,8 @@ export function escapeFfmpegFilterPath(filePath: string): string {
     .replace(/'/g, "\\'")
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
+    .replace(/=/g, '\\=')
+    .replace(/ /g, '\\ ')
     .replace(/\[/g, '\\[')
     .replace(/\]/g, '\\]');
 }

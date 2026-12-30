@@ -1,21 +1,29 @@
 import 'dotenv/config';
 import express from 'express';
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { GoogleGenAI } from '@google/genai';
 import {
   buildFfmpegAssRenderArgs,
+  escapeFfmpegFilterPath,
   inspectRuntimeStatus,
   probeLocalEnvironment,
   resolveFfprobeBinary,
+  resolveNodeBinary,
   runLocalAsrSubprocess,
   runSelfTestSuite,
   runServerFfmpegRender,
   runServerRemotionRender,
 } from './src/server/localBridge.ts';
+
+export { escapeFfmpegFilterPath };
+
+const execFileAsync = promisify(execFile);
 import {
   buildStrictCspHeader,
   generateSessionToken,
@@ -59,9 +67,13 @@ const REQUESTED_PORT =
 const APP_ROOT = process.env.KINETIC_APP_ROOT
   ? path.resolve(process.env.KINETIC_APP_ROOT)
   : __dirname;
-const JOBS_ROOT = path.join(APP_ROOT, 'output', '.jobs');
-const UPLOADS_ROOT = path.join(APP_ROOT, 'output', '.uploads');
-const USER_FONTS_DIR = resolveUserFontsDir(APP_ROOT);
+const USER_DATA_ROOT = process.env.KINETIC_USER_DATA
+  ? path.resolve(process.env.KINETIC_USER_DATA)
+  : APP_ROOT;
+const JOBS_ROOT = path.join(USER_DATA_ROOT, 'output', '.jobs');
+const UPLOADS_ROOT = path.join(USER_DATA_ROOT, 'output', '.uploads');
+const REPORTS_ROOT = path.join(USER_DATA_ROOT, 'reports');
+const USER_FONTS_DIR = resolveUserFontsDir(USER_DATA_ROOT);
 const MAX_STREAM_MEDIA_BYTES = 4 * 1024 * 1024 * 1024; // 4 GB streaming ceiling (zero full-RAM buffer)
 
 // Per-run 256-bit cryptographic token (provided by Electron launcher or generated in-memory)
@@ -149,6 +161,7 @@ export async function startKineticServer(): Promise<{
   app.disable('x-powered-by');
   fs.mkdirSync(JOBS_ROOT, { recursive: true });
   fs.mkdirSync(UPLOADS_ROOT, { recursive: true });
+  fs.mkdirSync(REPORTS_ROOT, { recursive: true });
   fs.mkdirSync(USER_FONTS_DIR, { recursive: true });
 
   const hostValidationOpts = {
@@ -400,6 +413,76 @@ export async function startKineticServer(): Promise<{
       return res.json(report);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Self-test suite failed';
+      return res.status(500).json({ error: message });
+    }
+  });
+
+  /**
+   * 12-Stage Self-Audit & Diagnostic Suite endpoints (Read saved report / Run live suite).
+   */
+  let activeDiagnosticRun: Promise<{ report: unknown; markdown: string }> | null = null;
+
+  const readSavedDiagnosticArtifacts = () => {
+    const jsonPath = resolveConfinedPath(REPORTS_ROOT, 'diagnostic-report.json');
+    const mdPath = resolveConfinedPath(REPORTS_ROOT, 'diagnostic-report.md');
+    if (!fs.existsSync(jsonPath)) {
+      return { exists: false, report: null, markdown: '' };
+    }
+    const report = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    const markdown = fs.existsSync(mdPath) ? fs.readFileSync(mdPath, 'utf8') : '';
+    return { exists: true, report, markdown };
+  };
+
+  app.get('/api/diagnostics/report', (_req, res) => {
+    try {
+      return res.json(readSavedDiagnosticArtifacts());
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'خطا در خواندن گزارش سلامت';
+      return res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/diagnostics/run', async (_req, res) => {
+    try {
+      if (!activeDiagnosticRun) {
+        const auditScript = resolveConfinedPath(APP_ROOT, path.join('scripts', 'self-audit.mjs'));
+        if (!fs.existsSync(auditScript)) {
+          return res.status(404).json({ error: 'اسکریپت self-audit.mjs در مسیر برنامه یافت نشد.' });
+        }
+
+        activeDiagnosticRun = (async () => {
+          try {
+            await execFileAsync(resolveNodeBinary(APP_ROOT), [auditScript], {
+              cwd: APP_ROOT,
+              timeout: 120_000,
+              maxBuffer: 8 * 1024 * 1024,
+              shell: false,
+              env: {
+                ...process.env,
+                KINETIC_APP_ROOT: APP_ROOT,
+                KINETIC_USER_DATA: USER_DATA_ROOT,
+                KINETIC_SERVER_ORIGIN: activeServerOrigin,
+                KINETIC_TOKEN: SESSION_TOKEN,
+                KINETIC_AUDIT_SKIP_BUILD: '1',
+              },
+            });
+          } catch {
+            // self-audit.mjs exits with code 1 when any check is FAIL, but still writes the report files
+          }
+          const artifacts = readSavedDiagnosticArtifacts();
+          if (!artifacts.exists || !artifacts.report) {
+            throw new Error('خروجی گزارش diagnostic-report.json پس از اجرای تست ساخته نشد.');
+          }
+          return { report: artifacts.report, markdown: artifacts.markdown };
+        })().finally(() => {
+          activeDiagnosticRun = null;
+        });
+      }
+
+      const result = await activeDiagnosticRun;
+      return res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'خطا در اجرای تست ۱۲ مرحله‌ای سیستم';
       return res.status(500).json({ error: message });
     }
   });
