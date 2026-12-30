@@ -59,14 +59,43 @@
       "sizeMb": 2800
     },
     "models": {
-      "name": "Persian Offline AI Models (faster-whisper large-v3 + wav2vec2-persian + silero-vad)",
+      "name": "Persian Offline AI Models (faster-whisper + wav2vec2-persian + silero-vad)",
       "cacheDir": "runtime/models",
       "defaultHfEndpoint": "https://huggingface.co",
       "repos": [
         "Systran/faster-whisper-large-v3",
         "jonatasgrosman/wav2vec2-large-xlsr-53-persian"
       ],
-      "sizeMb": 4500
+      "expressRepos": [
+        "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+        "jonatasgrosman/wav2vec2-large-xlsr-53-persian"
+      ],
+      "sizeMb": 4500,
+      "expressSizeMb": 2100
+    }
+  },
+  "profiles": {
+    "express": {
+      "label": "نصب سریع (Express)",
+      "whisperModel": "large-v3-turbo",
+      "steps": ["uv", "python", "ffmpeg", "models", "remotion"],
+      "modelRepos": [
+        "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+        "jonatasgrosman/wav2vec2-large-xlsr-53-persian"
+      ],
+      "estimatedSizeGb": 4.9,
+      "parallelDownloads": 3
+    },
+    "full": {
+      "label": "نصب کامل استودیویی (Full Pro)",
+      "whisperModel": "large-v3",
+      "steps": ["uv", "node", "python", "ffmpeg", "remotion", "models"],
+      "modelRepos": [
+        "Systran/faster-whisper-large-v3",
+        "jonatasgrosman/wav2vec2-large-xlsr-53-persian"
+      ],
+      "estimatedSizeGb": 7.5,
+      "parallelDownloads": 3
     }
   }
 }

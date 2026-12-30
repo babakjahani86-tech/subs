@@ -497,7 +497,20 @@ export async function startKineticServer(): Promise<{
       return res.status(400).json({ error: 'پارامترهای پیکربندی نصب نامعتبر هستند.' });
     }
 
-    const { httpsProxy, hfEndpoint, selectedSteps } = parsedBody.data;
+    const { profile, httpsProxy, hfEndpoint, runAuditAfter, selectedSteps } = parsedBody.data;
+    const isFull = profile === 'full';
+    const effectiveSteps =
+      selectedSteps && selectedSteps.length > 0
+        ? selectedSteps
+        : isFull
+        ? ['uv', 'node', 'python', 'ffmpeg', 'remotion', 'models']
+        : ['uv', 'python', 'ffmpeg', 'models', 'remotion'];
+    const whisperModel = isFull ? 'large-v3' : 'large-v3-turbo';
+    const modelRepos = isFull
+      ? ['Systran/faster-whisper-large-v3', 'jonatasgrosman/wav2vec2-large-xlsr-53-persian']
+      : ['mobiuslabsgmbh/faster-whisper-large-v3-turbo', 'jonatasgrosman/wav2vec2-large-xlsr-53-persian'];
+    const estimatedSizeGb = isFull ? 7.5 : 4.9;
+
     const trimmedHf = String(hfEndpoint || 'https://huggingface.co').trim();
     const hfCheck = validateHttpsDownloadUrl(trimmedHf);
     if (!hfCheck.ok) {
@@ -520,10 +533,10 @@ export async function startKineticServer(): Promise<{
       }
     }
 
-    const runtimeDir = path.join(APP_ROOT, 'runtime');
+    const runtimeDir = path.join(USER_DATA_ROOT, 'runtime');
     let diskFreeGb = 0;
     try {
-      const statfs = fs.statfsSync(APP_ROOT);
+      const statfs = fs.statfsSync(USER_DATA_ROOT);
       diskFreeGb = Number(((statfs.bavail * statfs.bsize) / 1024 ** 3).toFixed(1));
     } catch {
       diskFreeGb = 0;
@@ -531,23 +544,36 @@ export async function startKineticServer(): Promise<{
 
     const commandArgs = [
       'desktop/provisioner.mjs',
+      '--profile',
+      profile,
       '--steps',
-      selectedSteps.join(','),
+      effectiveSteps.join(','),
+      '--concurrency',
+      '3',
       '--hf-endpoint',
       trimmedHf,
     ];
     if (trimmedProxy) {
       commandArgs.push('--proxy', trimmedProxy);
     }
+    if (runAuditAfter) {
+      commandArgs.push('--audit');
+    }
 
     return res.json({
       ok: true,
+      profile,
+      whisperModel,
+      modelRepos,
+      estimatedSizeGb,
+      parallelDownloads: 3,
+      smartSkipEnabled: true,
       runtimeDir,
-      diskEnough: diskFreeGb >= 12,
+      diskEnough: diskFreeGb >= (isFull ? 12 : 8),
       diskFreeGb,
       hfEndpoint: trimmedHf,
       httpsProxy: trimmedProxy,
-      steps: selectedSteps,
+      steps: effectiveSteps,
       resumeSupported: true,
       sha256Enforced: true,
       cliPreview: `node ${commandArgs.join(' ')}`,

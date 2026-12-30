@@ -1,0 +1,121 @@
+name: Build Windows 11 Installer (.exe)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+# Principle of Least Privilege: default read-only token for build and audit jobs
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows-exe:
+    name: Audit & Build KineticStudio-Setup.exe (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Verify NSIS availability on Windows runner
+        shell: pwsh
+        run: |
+          if (Get-Command makensis -ErrorAction SilentlyContinue) {
+            Write-Host "NSIS already available: $((Get-Command makensis).Source)"
+          } else {
+            Write-Host "Installing NSIS via Chocolatey..."
+            choco install nsis -y --no-progress
+          }
+
+      - name: Install root and desktop dependencies
+        shell: pwsh
+        run: |
+          if (Test-Path package-lock.json) {
+            npm ci
+          } else {
+            npm install --no-audit --no-fund
+          }
+          if (Test-Path desktop/package-lock.json) {
+            npm ci --prefix desktop
+          } else {
+            npm install --prefix desktop --no-audit --no-fund
+          }
+
+      - name: Run 12-Stage Self-Audit Gate (must have 0 FAIL)
+        shell: pwsh
+        run: |
+          npm run audit:all
+
+      - name: Build hardened Windows installer (KineticStudio-Setup.exe)
+        shell: pwsh
+        run: |
+          npm run build:exe
+
+      - name: Generate SHA-256 checksum for KineticStudio-Setup.exe
+        shell: pwsh
+        run: |
+          $exePath = "dist-installer/KineticStudio-Setup.exe"
+          if (-not (Test-Path $exePath)) {
+            throw "Expected installer not found at $exePath"
+          }
+          $hash = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  KineticStudio-Setup.exe" | Set-Content -Path "dist-installer/KineticStudio-Setup.exe.sha256" -Encoding Ascii
+          Get-Content "dist-installer/KineticStudio-Setup.exe.sha256"
+
+      - name: Upload KineticStudio-Setup.exe & SHA-256 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KineticStudio-Windows-x64-Setup
+          path: |
+            dist-installer/KineticStudio-Setup.exe
+            dist-installer/KineticStudio-Setup.exe.sha256
+            reports/diagnostic-report.md
+          retention-days: 30
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release on v* tag
+    needs: build-windows-exe
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download built Windows installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: KineticStudio-Windows-x64-Setup
+          path: release-assets
+
+      - name: Create GitHub Release with .exe and SHA-256 checksum
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG_NAME="${GITHUB_REF_NAME}"
+          gh release create "$TAG_NAME" \
+            release-assets/KineticStudio-Setup.exe \
+            release-assets/KineticStudio-Setup.exe.sha256 \
+            --title "Kinetic Studio $TAG_NAME (Windows 11 x64)" \
+            --notes-file release-assets/diagnostic-report.md \
+            --verify-tag

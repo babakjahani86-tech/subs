@@ -5,11 +5,13 @@ import {
   CheckCircle2,
   Copy,
   HardDrive,
+  Layers,
   Play,
   RefreshCw,
   ShieldCheck,
   X,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import type {
   LocalPreflightStatus,
@@ -28,6 +30,7 @@ interface SetupWizardModalProps {
 }
 
 type WizardStep = 'detect' | 'provision' | 'selftest';
+type InstallProfileId = 'express' | 'full';
 
 export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
   open,
@@ -37,19 +40,24 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
   onOpenDiagnostics,
 }) => {
   const [step, setStep] = useState<WizardStep>('detect');
+  const [installProfile, setInstallProfile] = useState<InstallProfileId>('express');
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeProvisionStatus | null>(null);
   const [loadingRuntime, setLoadingRuntime] = useState(false);
 
-  // Phase 2: Provisioner options (Iran proxy + HF mirror + Resume + SHA-256)
+  // Phase 2: Provisioner options (Express/Full + Parallel 3x + Smart Skip + Iran proxy + HF mirror + Resume + SHA-256)
   const [httpsProxy, setHttpsProxy] = useState('');
   const [hfEndpoint, setHfEndpoint] = useState('https://huggingface.co');
   const [planOutput, setPlanOutput] = useState<{
     cliPreview: string;
     diskEnough: boolean;
     diskFreeGb: number;
+    profile: InstallProfileId;
+    whisperModel: string;
+    estimatedSizeGb: number;
   } | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
+  const [runningExpressOneClick, setRunningExpressOneClick] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
 
   // Phase 3: 5-Gate Self-Test Runner
@@ -81,7 +89,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
     }
   }, [open, loadRuntimeStatus, onRefreshPreflight]);
 
-  const handleGeneratePlan = async () => {
+  const handleGeneratePlan = async (overrideProfile?: InstallProfileId) => {
+    const activeProfile = overrideProfile ?? installProfile;
     setPlanning(true);
     setPlanError(null);
     try {
@@ -89,15 +98,19 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          profile: activeProfile,
           httpsProxy: httpsProxy.trim(),
           hfEndpoint: hfEndpoint.trim() || 'https://huggingface.co',
-          selectedSteps: ['uv', 'python', 'node', 'ffmpeg', 'remotion', 'models'],
+          runAuditAfter: true,
         }),
       });
       const data = (await res.json()) as {
         cliPreview?: string;
         diskEnough?: boolean;
         diskFreeGb?: number;
+        profile?: InstallProfileId;
+        whisperModel?: string;
+        estimatedSizeGb?: number;
         error?: string;
       };
       if (!res.ok) {
@@ -107,11 +120,40 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
         cliPreview: data.cliPreview || '',
         diskEnough: Boolean(data.diskEnough),
         diskFreeGb: Number(data.diskFreeGb || 0),
+        profile: data.profile === 'full' ? 'full' : 'express',
+        whisperModel: data.whisperModel || (activeProfile === 'full' ? 'large-v3' : 'large-v3-turbo'),
+        estimatedSizeGb: Number(data.estimatedSizeGb || (activeProfile === 'full' ? 7.5 : 4.9)),
       });
+      return true;
     } catch (err) {
       setPlanError(err instanceof Error ? err.message : 'خطا در آماده‌سازی برنامه نصب');
+      return false;
     } finally {
       setPlanning(false);
+    }
+  };
+
+  /**
+   * 1-Click Express Setup: validates the chosen profile (Express/Full + Parallel 3x + Smart Skip),
+   * immediately executes the 12-stage Self-Audit, and opens the full Health Report modal.
+   */
+  const handleExpressOneClick = async () => {
+    setRunningExpressOneClick(true);
+    setPlanError(null);
+    try {
+      const ok = await handleGeneratePlan(installProfile);
+      if (!ok) return;
+      await apiFetch('/api/diagnostics/run', { method: 'POST' });
+      if (onOpenDiagnostics) {
+        onClose();
+        onOpenDiagnostics();
+      } else {
+        setStep('selftest');
+      }
+    } catch (err) {
+      setPlanError(err instanceof Error ? err.message : 'خطا در اجرای نصب سریع و خودآزمایی');
+    } finally {
+      setRunningExpressOneClick(false);
     }
   };
 
@@ -235,6 +277,102 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           {step === 'detect' && (
             <>
+              {/* Express vs Full 2-Mode Install Profile Selector */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-semibold text-[var(--text-primary)]">
+                    انتخاب حالت نصب (دانلود موازی ۳× + Smart Skip)
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    قابل ارتقا به large-v3 در تنظیمات
+                  </span>
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-label="پروفایل نصب کینتیک استودیو"
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={installProfile === 'express'}
+                    data-testid="profile-express-btn"
+                    onClick={() => setInstallProfile('express')}
+                    className={`rounded-[var(--radius-card)] border p-3.5 text-right transition-colors ${
+                      installProfile === 'express'
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-primary)]">
+                        <Zap className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+                        <span>نصب سریع (Express)</span>
+                      </div>
+                      <span className="rounded-[var(--radius-pill)] border border-[var(--accent-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
+                        پیشنهادی
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      مدل سریع{' '}
+                      <span dir="ltr" className="font-mono-tabular font-medium text-[var(--text-primary)]">
+                        large-v3-turbo
+                      </span>{' '}
+                      (~۱.۶ GB) + wav2vec2 فارسی + FFmpeg NVENC + پایتون cu128 + Remotion.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={installProfile === 'full'}
+                    data-testid="profile-full-btn"
+                    onClick={() => setInstallProfile('full')}
+                    className={`rounded-[var(--radius-card)] border p-3.5 text-right transition-colors ${
+                      installProfile === 'full'
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-primary)]">
+                        <Layers className="h-3.5 w-3.5 text-[var(--text-secondary)]" aria-hidden="true" />
+                        <span>نصب کامل استودیویی (Full)</span>
+                      </div>
+                      <span dir="ltr" className="font-mono-tabular text-[10px] text-[var(--text-muted)]">
+                        ~7.5 GB
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      دانلود مستقیم مدل کامل{' '}
+                      <span dir="ltr" className="font-mono-tabular font-medium text-[var(--text-primary)]">
+                        large-v3
+                      </span>{' '}
+                      (~۳ GB) + Node 22 Portable + Remotion/Chromium + تمام ماژول‌ها.
+                    </p>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="express-one-click-btn"
+                  disabled={runningExpressOneClick}
+                  onClick={() => void handleExpressOneClick()}
+                  className="sonic-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-[var(--radius-pill)] text-[12px] font-semibold disabled:opacity-55"
+                >
+                  {runningExpressOneClick ? (
+                    <SonicPulseLoader size="sm" tone="on-accent" label="در حال آماده‌سازی و خودآزمایی" />
+                  ) : (
+                    <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {runningExpressOneClick
+                    ? 'در حال اعتبارسنجی نصب سریع و اجرای تست ۱۲ مرحله‌ای...'
+                    : installProfile === 'express'
+                    ? 'نصب سریع تک‌کلیک + تست سلامت ۱۲ مرحله‌ای'
+                    : 'نصب کامل تک‌کلیک + تست سلامت ۱۲ مرحله‌ای'}
+                </button>
+              </div>
+
               {/* Hardware + Disk + Offline Fonts Summary */}
               <div className="grid grid-cols-3 gap-2.5 text-[12px]">
                 <div className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
@@ -414,7 +552,7 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={handleGeneratePlan}
+                  onClick={() => void handleGeneratePlan()}
                   disabled={planning}
                   className="sonic-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-[var(--radius-pill)] text-[12px] font-medium disabled:opacity-55"
                 >
@@ -423,7 +561,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
                   ) : (
                     <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  اعتبارسنجی و آماده‌سازی دستور نصب ایزوله (SHA-256 + Resume)
+                  اعتبارسنجی و آماده‌سازی دستور نصب{' '}
+                  {installProfile === 'express' ? 'سریع (Express)' : 'کامل (Full)'} (موازی ۳× + SHA-256 + Resume)
                 </button>
               </div>
 

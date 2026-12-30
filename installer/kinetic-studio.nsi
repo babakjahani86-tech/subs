@@ -1,7 +1,8 @@
 ; Kinetic Studio (Persian Motion Subtitles) — Windows 11 Hardened NSIS Script
 ; Per-user installation in %LOCALAPPDATA%\KineticStudio (NO Administrator privileges required).
-; Generates root uninstall.exe, registers in Windows Settings -> Apps, terminates child processes,
-; and offers optional full deletion of ~6GB downloaded AI models and isolated Python .venv runtime.
+; Supports silent Express install (`KineticStudio-Setup.exe /S`), auto-launch on finish,
+; root uninstall.exe, Windows Settings -> Apps registration, clean child-process termination,
+; and optional full deletion of downloaded AI models and isolated Python .venv runtime.
 
 !include "LogicLib.nsh"
 
@@ -13,7 +14,12 @@
 !macroend
 
 !macro customInstall
-  ; Ensure isolated runtime and Watch Folder directories exist inside user install root
+  ; Ensure isolated runtime, user-fonts, reports, and Watch Folder directories exist under %LOCALAPPDATA%\KineticStudio
+  CreateDirectory "$LOCALAPPDATA\KineticStudio"
+  CreateDirectory "$LOCALAPPDATA\KineticStudio\runtime"
+  CreateDirectory "$LOCALAPPDATA\KineticStudio\runtime\models"
+  CreateDirectory "$LOCALAPPDATA\KineticStudio\user-fonts"
+  CreateDirectory "$LOCALAPPDATA\KineticStudio\reports"
   CreateDirectory "$INSTDIR\runtime"
   CreateDirectory "$INSTDIR\runtime\models"
   CreateDirectory "$INSTDIR\input"
@@ -31,6 +37,11 @@
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio" "NoRepair" 1
+
+  ; In silent express mode (/S), log completion cleanly without blocking UI dialogs
+  ${If} ${Silent}
+    DetailPrint "Kinetic Studio silent Express install completed in $INSTDIR"
+  ${EndIf}
 !macroend
 
 !macro customUnInstall

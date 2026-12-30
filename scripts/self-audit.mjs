@@ -1365,8 +1365,56 @@ export async function runSelfAudit({
       if (!nsiSrc.includes('uninstall.exe')) {
         issues.push('تعریف uninstall.exe در installer/kinetic-studio.nsi یافت نشد.');
       }
+      if (!nsiSrc.includes('${Silent}')) {
+        issues.push('پشتیبانی نصب بی‌صدا (/S / ${Silent}) در installer/kinetic-studio.nsi یافت نشد.');
+      }
       if (builderCfg?.win?.requestedExecutionLevel !== 'asInvoker' || builderCfg?.nsis?.perMachine !== false) {
         issues.push('نصب‌کننده باید غیر-Admin باشد (requestedExecutionLevel=asInvoker و perMachine=false).');
+      }
+      if (builderCfg?.nsis?.runAfterFinish !== true) {
+        issues.push('گزینه runAfterFinish: true در desktop/electron-builder.json برای اجرای خودکار جادوگر نصب فعال نیست.');
+      }
+
+      // Verify automated GitHub Actions Windows .exe workflow (Least Privilege + audit gate + SHA-256)
+      const workflowPath = path.join(appRoot, '.github', 'workflows', 'build-windows-exe.yml');
+      const workflowSrc = fs.existsSync(workflowPath) ? fs.readFileSync(workflowPath, 'utf8') : '';
+      if (!workflowSrc) {
+        issues.push('ورک‌فلو ساخت خودکار ویندوز (.github/workflows/build-windows-exe.yml) یافت نشد.');
+      } else {
+        for (const reqSnippet of [
+          'windows-latest',
+          'contents: read',
+          'actions/checkout@v4',
+          'actions/setup-node@v4',
+          'npm run audit:all',
+          'npm run build:exe',
+          'KineticStudio-Setup.exe.sha256',
+        ]) {
+          if (!workflowSrc.includes(reqSnippet)) {
+            issues.push(`عبارت الزامی ${reqSnippet} در .github/workflows/build-windows-exe.yml وجود ندارد.`);
+          }
+        }
+      }
+
+      // Verify 1-command Windows quick-install.ps1 & Express/Full parallel provisioner
+      const quickPsPath = path.join(appRoot, 'scripts', 'quick-install.ps1');
+      const quickPsSrc = fs.existsSync(quickPsPath) ? fs.readFileSync(quickPsPath, 'utf8') : '';
+      if (
+        !quickPsSrc ||
+        !quickPsSrc.includes('winget') ||
+        !quickPsSrc.includes('npm run audit:all') ||
+        !quickPsSrc.includes('npm run build:exe')
+      ) {
+        issues.push('اسکریپت نصب سریع scripts/quick-install.ps1 کامل نیست (winget + audit:all + build:exe).');
+      }
+
+      const provSrc = fs.readFileSync(path.join(appRoot, 'desktop', 'provisioner.mjs'), 'utf8');
+      if (
+        !provSrc.includes('runWithConcurrencyLimit') ||
+        !provSrc.includes('isToolHealthy') ||
+        !provSrc.includes('getProvisionProfileConfig')
+      ) {
+        issues.push('پشتیبانی دانلود موازی، Smart Skip یا پروفایل Express/Full در desktop/provisioner.mjs ناقص است.');
       }
 
       // Ensure heavy runtime/media dirs are NOT included in installer files/extraResources
@@ -1401,13 +1449,13 @@ export async function runSelfAudit({
 
       record({
         id: 'installer-nsis-cleanup',
-        title: 'نصب‌کننده NSIS، uninstall.exe و پاک‌سازی پروسس‌ها',
+        title: 'نصب‌کننده NSIS، ورک‌فلو .exe، نصب سریع و پاک‌سازی پروسس‌ها',
         category: 'desktop',
         status: issues.length === 0 ? 'PASS' : 'FAIL',
         durationMs: Date.now() - t0,
         summary:
           issues.length === 0
-            ? 'نصب بدون Admin در %LOCALAPPDATA%\\KineticStudio، وجود uninstall.exe، حذف پوشه‌های حجیم از بیلد و صفر پروسس سرگردان تایید شد.'
+            ? 'نصب بدون Admin و بی‌صدا (/S)، runAfterFinish، ورک‌فلو GitHub Actions (.exe + SHA-256)، quick-install.ps1، دانلود موازی Express/Full و صفر پروسس سرگردان تایید شد.'
             : issues.join(' | '),
         file: 'installer/kinetic-studio.nsi',
         error: issues.length > 0 ? issues.join('\n') : undefined,

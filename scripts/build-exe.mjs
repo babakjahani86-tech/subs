@@ -114,11 +114,24 @@ function main() {
   if (!fs.existsSync(builderCli)) {
     console.log('[build:exe] Installing desktop Electron packaging dependencies in desktop/ ...');
     const pnpmCmd = process.platform === 'win32' ? 'pnpm.exe' : 'pnpm';
-    execFileSync(pnpmCmd, ['install'], {
-      cwd: DESKTOP_DIR,
-      stdio: 'inherit',
-      shell: false,
-    });
+    const npmCliJs = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    try {
+      execFileSync(pnpmCmd, ['install'], {
+        cwd: DESKTOP_DIR,
+        stdio: 'inherit',
+        shell: false,
+      });
+    } catch {
+      if (fs.existsSync(npmCliJs)) {
+        runNodeCli(npmCliJs, ['install', '--no-audit', '--no-fund'], DESKTOP_DIR);
+      } else {
+        execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install', '--no-audit', '--no-fund'], {
+          cwd: DESKTOP_DIR,
+          stdio: 'inherit',
+          shell: false,
+        });
+      }
+    }
   }
 
   console.log('[build:exe] 3/3 Packaging Windows NSIS installer -> dist-installer/KineticStudio-Setup.exe ...');

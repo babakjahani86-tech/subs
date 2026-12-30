@@ -207,3 +207,41 @@ test('scripts/self-audit.mjs generates valid SFNT TTF buffers and structured Mar
   assert.ok(md.includes('Fix server.ts'));
 });
 
+test('desktop/provisioner.mjs resolves Express vs Full profiles, bounds parallel concurrency <= 3, and supports Smart Skip', async () => {
+  const { getProvisionProfileConfig, runWithConcurrencyLimit, isToolHealthy } = await import(
+    '../../desktop/provisioner.mjs'
+  );
+
+  const expressCfg = getProvisionProfileConfig('express');
+  assert.equal(expressCfg.profile, 'express');
+  assert.equal(expressCfg.whisperModel, 'large-v3-turbo');
+  assert.equal(expressCfg.parallelDownloads, 3);
+  assert.ok(expressCfg.modelRepos.some((r: string) => r.includes('large-v3-turbo')));
+
+  const fullCfg = getProvisionProfileConfig('full');
+  assert.equal(fullCfg.profile, 'full');
+  assert.equal(fullCfg.whisperModel, 'large-v3');
+  assert.ok(fullCfg.estimatedSizeGb > expressCfg.estimatedSizeGb);
+  assert.ok(fullCfg.modelRepos.some((r: string) => r.endsWith('faster-whisper-large-v3')));
+
+  // Verify bounded concurrency never exceeds 3 even when requested higher
+  let active = 0;
+  let peak = 0;
+  const tasks = Array.from({ length: 7 }, (_, i) => async () => {
+    active += 1;
+    peak = Math.max(peak, active);
+    await new Promise((r) => setTimeout(r, 15));
+    active -= 1;
+    return i * 2;
+  });
+  const results = await runWithConcurrencyLimit(tasks, 10);
+  assert.deepEqual(results, [0, 2, 4, 6, 8, 10, 12]);
+  assert.ok(peak <= 3 && peak >= 2, `Expected bounded peak concurrency in [2,3], got ${peak}`);
+
+  // Smart Skip should recognize the active Node 22+ binary (or return a clean structured object)
+  const nodeCheck = isToolHealthy('node');
+  assert.equal(typeof nodeCheck.skip, 'boolean');
+  assert.equal(typeof nodeCheck.reason, 'string');
+});
+
+

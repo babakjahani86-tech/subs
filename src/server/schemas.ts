@@ -78,14 +78,15 @@ export const localRenderBodySchema = z.object({
 });
 
 export const provisionPlanBodySchema = z.object({
+  profile: z.enum(['express', 'full']).optional().default('express'),
   httpsProxy: z.string().max(300).optional().default(''),
   hfEndpoint: z.string().max(300).optional().default('https://huggingface.co'),
+  runAuditAfter: z.boolean().optional().default(true),
   selectedSteps: z
     .array(z.enum(['uv', 'python', 'node', 'ffmpeg', 'remotion', 'models']))
     .min(1)
     .max(6)
-    .optional()
-    .default(['uv', 'python', 'ffmpeg', 'remotion', 'models']),
+    .optional(),
 });
 
 export const fontIdParamSchema = z.object({

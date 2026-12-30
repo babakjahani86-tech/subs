@@ -37,6 +37,7 @@
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
+    "runAfterFinish": true,
     "shortcutName": "Kinetic Studio",
     "uninstallDisplayName": "Kinetic Studio (Persian Motion Subtitles)",
     "include": "../installer/kinetic-studio.nsi"
