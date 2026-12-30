@@ -48,25 +48,25 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-sheet-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-scrim)] p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="liquid-glass-elevated w-full max-w-xl overflow-hidden rounded-[24px]"
+        className="sonic-surface sonic-animate-in w-full max-w-xl overflow-hidden rounded-[var(--radius-panel)] shadow-[var(--shadow-popover)]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
-          <h2 id="settings-sheet-title" className="text-[15px] font-medium text-[#F5F5F7]">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-6 py-4">
+          <h2 id="settings-sheet-title" className="text-[15px] font-semibold text-[var(--text-primary)]">
             تنظیمات پیشرفته استودیو
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="بستن تنظیمات"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-[rgba(235,235,245,0.65)] transition-colors hover:bg-white/[0.12] hover:text-white"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -74,17 +74,17 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         <div className="px-6 pt-4">
           <div
             role="tablist"
-            className="grid grid-cols-2 rounded-full bg-white/[0.06] p-1 text-[12px]"
+            className="grid grid-cols-2 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-[12px]"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'hardware'}
               onClick={() => setActiveTab('hardware')}
-              className={`rounded-full py-1.5 font-medium transition-all ${
+              className={`rounded-[var(--radius-pill)] py-1.5 font-medium transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
                 activeTab === 'hardware'
-                  ? 'liquid-pill-active text-[#F5F5F7]'
-                  : 'text-[rgba(235,235,245,0.58)] hover:text-[#F5F5F7]'
+                  ? 'sonic-segment-active'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               پروفایل سخت‌افزار و حافظه
@@ -94,10 +94,10 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               role="tab"
               aria-selected={activeTab === 'watch-folder'}
               onClick={() => setActiveTab('watch-folder')}
-              className={`rounded-full py-1.5 font-medium transition-all ${
+              className={`rounded-[var(--radius-pill)] py-1.5 font-medium transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
                 activeTab === 'watch-folder'
-                  ? 'liquid-pill-active text-[#F5F5F7]'
-                  : 'text-[rgba(235,235,245,0.58)] hover:text-[#F5F5F7]'
+                  ? 'sonic-segment-active'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               پوشه خودکار و راه‌اندازی محلی
@@ -111,17 +111,17 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             <>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <span className="block text-[12px] text-[rgba(235,235,245,0.62)] mb-2">
+                  <span className="mb-2 block text-[12px] text-[var(--text-secondary)]">
                     کارت گرافیک هدف
                   </span>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-white/[0.05] p-1 text-[11px]">
+                  <div className="grid grid-cols-2 gap-1 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-[11px]">
                     <button
                       type="button"
                       onClick={() => onChangeConfig({ gpuModel: 'rtx4050-6gb' })}
-                      className={`rounded-lg py-1.5 font-mono-tabular transition-all ${
+                      className={`rounded-[var(--radius-control)] py-1.5 font-mono-tabular font-medium ${
                         config.gpuModel === 'rtx4050-6gb'
-                          ? 'bg-[#0A84FF] text-white'
-                          : 'text-[rgba(235,235,245,0.62)] hover:text-white'
+                          ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       RTX 4050 · 6G
@@ -129,10 +129,10 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     <button
                       type="button"
                       onClick={() => onChangeConfig({ gpuModel: 'rtx4060-8gb' })}
-                      className={`rounded-lg py-1.5 font-mono-tabular transition-all ${
+                      className={`rounded-[var(--radius-control)] py-1.5 font-mono-tabular font-medium ${
                         config.gpuModel === 'rtx4060-8gb'
-                          ? 'bg-[#0A84FF] text-white'
-                          : 'text-[rgba(235,235,245,0.62)] hover:text-white'
+                          ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       RTX 4060 · 8G
@@ -141,20 +141,20 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
 
                 <div>
-                  <span className="block text-[12px] text-[rgba(235,235,245,0.62)] mb-2">
+                  <span className="mb-2 block text-[12px] text-[var(--text-secondary)]">
                     حافظه رم سیستم
                   </span>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-white/[0.05] p-1 text-[11px]">
+                  <div className="grid grid-cols-2 gap-1 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-[11px]">
                     {([16, 32] as const).map((ram) => (
                       <button
                         key={ram}
                         type="button"
                         dir="ltr"
                         onClick={() => onChangeConfig({ systemRamGb: ram })}
-                        className={`rounded-lg py-1.5 font-mono-tabular transition-all ${
+                        className={`rounded-[var(--radius-control)] py-1.5 font-mono-tabular font-medium ${
                           config.systemRamGb === ram
-                            ? 'bg-[#0A84FF] text-white'
-                            : 'text-[rgba(235,235,245,0.62)] hover:text-white'
+                            ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         {ram} GB
@@ -165,9 +165,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               </div>
 
               <div>
-                <div className="flex items-center justify-between text-[12px] mb-2">
-                  <span className="text-[rgba(235,235,245,0.62)]">دقت مدل تشخیص گفتار فارسی</span>
-                  <span dir="ltr" className="font-mono-tabular text-[11px] text-[rgba(235,235,245,0.5)]">
+                <div className="mb-2 flex items-center justify-between text-[12px]">
+                  <span className="text-[var(--text-secondary)]">دقت مدل تشخیص گفتار فارسی</span>
+                  <span dir="ltr" className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
                     پیک VRAM: {budget.peakVramGb} GB
                   </span>
                 </div>
@@ -179,38 +179,38 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       whisperModel: e.target.value as PipelineConfig['whisperModel'],
                     })
                   }
-                  className="w-full rounded-xl border border-white/12 bg-white/[0.05] px-3.5 py-2.5 text-[12px] text-[#F5F5F7] focus:border-[#0A84FF] focus:outline-none"
+                  className="w-full rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[12px] text-[var(--text-primary)]"
                 >
-                  <option value="large-v3-int8" className="bg-[#12151E]">
+                  <option value="large-v3-int8" className="bg-[var(--bg-surface)] text-[var(--text-primary)]">
                     large-v3 (int8_float16) — پیشنهادی ۶ گیگابایت VRAM
                   </option>
-                  <option value="large-v3-turbo-int8" className="bg-[#12151E]">
+                  <option value="large-v3-turbo-int8" className="bg-[var(--bg-surface)] text-[var(--text-primary)]">
                     large-v3-turbo (int8_float16) — سریع‌تر
                   </option>
-                  <option value="large-v3-fp16" className="bg-[#12151E]">
+                  <option value="large-v3-fp16" className="bg-[var(--bg-surface)] text-[var(--text-primary)]">
                     large-v3 (float16) — سنگین (نزدیک به مرز ۶ گیگابایت)
                   </option>
                 </select>
               </div>
 
               <div>
-                <div className="flex items-center justify-between text-[12px] mb-2">
-                  <span className="text-[rgba(235,235,245,0.62)]">تعداد فریم هم‌زمان Remotion</span>
-                  <span dir="ltr" className="font-mono-tabular text-[#F5F5F7]">
+                <div className="mb-2 flex items-center justify-between text-[12px]">
+                  <span className="text-[var(--text-secondary)]">تعداد فریم هم‌زمان Remotion</span>
+                  <span dir="ltr" className="font-mono-tabular font-medium text-[var(--text-primary)]">
                     {config.remotionConcurrency}
                   </span>
                 </div>
-                <div className="grid grid-cols-5 gap-1.5 rounded-xl bg-white/[0.05] p-1 text-[11px]">
+                <div className="grid grid-cols-5 gap-1 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-[11px]">
                   {([1, 2, 3, 4, 6] as const).map((val) => (
                     <button
                       key={val}
                       type="button"
                       dir="ltr"
                       onClick={() => onChangeConfig({ remotionConcurrency: val })}
-                      className={`rounded-lg py-1.5 font-mono-tabular transition-all ${
+                      className={`rounded-[var(--radius-control)] py-1.5 font-mono-tabular font-medium ${
                         config.remotionConcurrency === val
-                          ? 'bg-[#0A84FF] text-white'
-                          : 'text-[rgba(235,235,245,0.62)] hover:text-white'
+                          ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {val}
@@ -219,9 +219,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-2.5 border-t border-white/10 pt-4 text-[12px]">
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span className="text-[rgba(235,235,245,0.78)]">
+              <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4 text-[12px]">
+                <label className="flex cursor-pointer items-center justify-between">
+                  <span className="text-[var(--text-primary)]">
                     تخلیه خودکار VRAM بین مراحل (ضد کرش ۶ گیگابایت)
                   </span>
                   <input
@@ -230,63 +230,63 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     onChange={(e) =>
                       onChangeConfig({ sequentialVramCleanup: e.target.checked })
                     }
-                    className="h-4 w-4 accent-[#0A84FF]"
+                    className="h-4 w-4 accent-[var(--accent-primary)]"
                   />
                 </label>
 
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span className="text-[rgba(235,235,245,0.78)]">
+                <label className="flex cursor-pointer items-center justify-between">
+                  <span className="text-[var(--text-primary)]">
                     حذف سکوت خودکار (Silero VAD)
                   </span>
                   <input
                     type="checkbox"
                     checked={config.useSileroVad}
                     onChange={(e) => onChangeConfig({ useSileroVad: e.target.checked })}
-                    className="h-4 w-4 accent-[#0A84FF]"
+                    className="h-4 w-4 accent-[var(--accent-primary)]"
                   />
                 </label>
 
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span className="text-[rgba(235,235,245,0.78)]">
+                <label className="flex cursor-pointer items-center justify-between">
+                  <span className="text-[var(--text-primary)]">
                     هم‌ترازی دقیق کلمه‌به‌کلمه فارسی (WhisperX)
                   </span>
                   <input
                     type="checkbox"
                     checked={config.useWhisperXAlign}
                     onChange={(e) => onChangeConfig({ useWhisperXAlign: e.target.checked })}
-                    className="h-4 w-4 accent-[#0A84FF]"
+                    className="h-4 w-4 accent-[var(--accent-primary)]"
                   />
                 </label>
               </div>
 
               {budget.warnings.length > 0 && (
-                <div className="rounded-2xl border border-[#FF9F0A]/30 bg-[#FF9F0A]/10 px-4 py-3 text-[11px] leading-relaxed text-[#FFD60A]">
+                <div className="rounded-[var(--radius-card)] border border-[var(--status-warn-border)] bg-[var(--status-warn-soft)] px-4 py-3 text-[11px] leading-relaxed text-[var(--status-warn)]">
                   {budget.warnings[0]}
                 </div>
               )}
 
-              <div className="flex items-center justify-between border-t border-white/10 pt-4">
+              <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-4">
                 <button
                   type="button"
                   onClick={() => {
                     onResetDemo();
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1.5 text-[12px] text-[rgba(235,235,245,0.58)] transition-colors hover:text-white"
+                  className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   بازگشت به پروژه نمونه
                 </button>
-                <span dir="ltr" className="font-mono-tabular text-[11px] text-[rgba(235,235,245,0.4)]">
+                <span dir="ltr" className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
                   {preflight?.platform ?? 'local'}
                 </span>
               </div>
             </>
           ) : (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2">
+              <div className="space-y-2 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-medium text-[#F5F5F7]">
+                  <span className="text-[12px] font-semibold text-[var(--text-primary)]">
                     اجرای پوشه خودکار (Watch Folder)
                   </span>
                   <button
@@ -297,32 +297,32 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         'watch'
                       )
                     }
-                    className="inline-flex items-center gap-1 text-[11px] text-[#0A84FF] hover:underline"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
                   >
                     {copied === 'watch' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                     {copied === 'watch' ? 'کپی شد' : 'کپی دستور'}
                   </button>
                 </div>
-                <p className="text-[11px] leading-relaxed text-[rgba(235,235,245,0.58)]">
-                  هر ویدیویی که داخل پوشه <span dir="ltr" className="font-mono-tabular text-[#F5F5F7]">input/</span> قرار دهید به‌صورت خودکار زیرنویس و در <span dir="ltr" className="font-mono-tabular text-[#F5F5F7]">output/</span> رندر می‌شود.
+                <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                  هر ویدیویی که داخل پوشه <span dir="ltr" className="font-mono-tabular font-medium text-[var(--text-primary)]">input/</span> قرار دهید به‌صورت خودکار زیرنویس و در <span dir="ltr" className="font-mono-tabular font-medium text-[var(--text-primary)]">output/</span> رندر می‌شود.
                 </p>
                 <pre
                   dir="ltr"
-                  className="font-mono-tabular overflow-x-auto rounded-xl bg-black/40 p-3 text-[11px] text-[rgba(235,235,245,0.78)]"
+                  className="font-mono-tabular overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-code)] p-3 text-[11px] text-[var(--text-primary)]"
                 >
                   .\asr-engine\.venv\Scripts\python.exe asr-engine\watch_folder.py --auto-render --concurrency {config.remotionConcurrency}
                 </pre>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2">
+              <div className="space-y-2 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-medium text-[#F5F5F7]">
+                  <span className="text-[12px] font-semibold text-[var(--text-primary)]">
                     اسکریپت نصب ویندوز ۱۱ (CUDA 12.8)
                   </span>
                   <button
                     type="button"
                     onClick={() => copyText(setupCmd, 'setup')}
-                    className="inline-flex items-center gap-1 text-[11px] text-[#0A84FF] hover:underline"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
                   >
                     {copied === 'setup' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                     {copied === 'setup' ? 'کپی شد' : 'کپی اسکریپت'}
@@ -330,22 +330,26 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
                 <pre
                   dir="ltr"
-                  className="font-mono-tabular max-h-36 overflow-auto rounded-xl bg-black/40 p-3 text-[11px] leading-relaxed text-[rgba(235,235,245,0.72)]"
+                  className="font-mono-tabular max-h-36 overflow-auto rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-code)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)]"
                 >
                   {setupCmd}
                 </pre>
               </div>
 
-              <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
-                <span className="text-[12px] text-[rgba(235,235,245,0.72)]">
+              <div className="flex items-center justify-between rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-3">
+                <span className="text-[12px] text-[var(--text-primary)]">
                   کد پایپ‌لاین پایتون سفارشی‌شده برای این پروفایل
                 </span>
                 <button
                   type="button"
                   onClick={() => copyText(pythonSnippet, 'py')}
-                  className="inline-flex items-center gap-1 rounded-full bg-white/[0.08] px-3 py-1 text-[11px] text-[#F5F5F7] hover:bg-white/[0.14]"
+                  className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 >
-                  {copied === 'py' ? <Check className="h-3 w-3 text-[#30D158]" /> : <Copy className="h-3 w-3" />}
+                  {copied === 'py' ? (
+                    <Check className="h-3 w-3 text-[var(--status-ok)]" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
                   {copied === 'py' ? 'کپی شد' : 'کپی pipeline.py'}
                 </button>
               </div>

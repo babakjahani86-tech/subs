@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Film, Loader2, Pause, Play, Sparkles, Upload } from 'lucide-react';
+import { Film, Pause, Play, Sparkles, Upload } from 'lucide-react';
 import type { AspectRatioId, CaptionPage, MotionStyleConfig } from '../types/subtitle';
 import { getCanvasDimensions, renderCompositeFrame } from '../utils/canvasRenderer';
+import { WaveformScrubber } from './WaveformScrubber';
+import { SonicPulseLoader } from './SonicPulseLoader';
 
 interface VideoStageProps {
   aspectRatio: AspectRatioId;
   onChangeAspectRatio: (ratio: AspectRatioId) => void;
   style: MotionStyleConfig;
   pages: CaptionPage[];
+  waveformPeaks: number[];
   currentTimeMs: number;
   durationMs: number;
   isPlaying: boolean;
@@ -31,18 +34,12 @@ const ASPECT_OPTIONS: Array<{ id: AspectRatioId; label: string }> = [
   { id: '16:9', label: '16:9' },
 ];
 
-function formatShortTime(ms: number): string {
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
 export const VideoStage: React.FC<VideoStageProps> = ({
   aspectRatio,
   onChangeAspectRatio,
   style,
   pages,
+  waveformPeaks,
   currentTimeMs,
   durationMs,
   isPlaying,
@@ -60,7 +57,6 @@ export const VideoStage: React.FC<VideoStageProps> = ({
   onOpenFilePicker,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const scrubberRef = useRef<HTMLDivElement | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const dims = getCanvasDimensions(aspectRatio);
@@ -97,15 +93,6 @@ export const VideoStage: React.FC<VideoStageProps> = ({
     }
   };
 
-  const handleScrub = (clientX: number) => {
-    const bar = scrubberRef.current;
-    if (!bar) return;
-    const rect = bar.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-    onSeek(Math.round(ratio * durationMs));
-  };
-
-  const progressPct = Math.min(100, Math.max(0, (currentTimeMs / Math.max(1, durationMs)) * 100));
   const activePage = pages.find(
     (p) => currentTimeMs >= p.startMs && currentTimeMs <= p.endMs + 90
   );
@@ -113,13 +100,14 @@ export const VideoStage: React.FC<VideoStageProps> = ({
   return (
     <section
       aria-label="صحنه پیش‌نمایش ویدیو"
+      data-testid="video-stage-surface"
       onDragOver={(e) => {
         e.preventDefault();
         setIsDraggingOver(true);
       }}
       onDragLeave={() => setIsDraggingOver(false)}
       onDrop={handleDrop}
-      className="relative flex h-full min-h-[460px] flex-1 flex-col items-center justify-center overflow-hidden rounded-[24px] px-3 pb-20 pt-3"
+      className="relative flex h-full min-h-[460px] flex-1 flex-col items-center justify-center overflow-hidden rounded-[var(--radius-panel)] border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-4 pb-20 pt-4"
     >
       {/* Hidden source video element for real frame compositing */}
       <video
@@ -131,28 +119,30 @@ export const VideoStage: React.FC<VideoStageProps> = ({
       />
 
       {showEmptyDropCard || isDraggingOver ? (
-        /* Serene Liquid Glass Empty / Drop State */
+        /* Clean Acoustic Drop Card */
         <div
           data-testid="empty-video-dropcard"
-          className={`liquid-glass flex w-full max-w-[380px] flex-col items-center rounded-[24px] px-8 py-10 text-center transition-transform duration-200 ${
-            isDraggingOver ? 'scale-[1.02] border-[#0A84FF]/50' : ''
+          className={`sonic-surface flex w-full max-w-[380px] flex-col items-center rounded-[var(--radius-panel)] px-8 py-10 text-center transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
+            isDraggingOver ? 'scale-[1.02] border-[var(--accent-primary)]' : ''
           }`}
         >
-          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.08] text-[#F5F5F7] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-[var(--radius-card)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
             {isDraggingOver ? (
-              <Upload className="h-6 w-6 text-[#0A84FF]" aria-hidden="true" />
+              <Upload className="h-5 w-5" aria-hidden="true" />
             ) : (
-              <Film className="h-6 w-6" aria-hidden="true" />
+              <Film className="h-5 w-5" aria-hidden="true" />
             )}
           </div>
-          <h2 className="text-[16px] font-medium text-[#F5F5F7]">ویدیو را اینجا رها کنید</h2>
-          <p className="mt-1.5 text-[12px] text-[rgba(235,235,245,0.52)]">
+          <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            ویدیو را اینجا رها کنید
+          </h2>
+          <p className="mt-1.5 text-[12px] text-[var(--text-secondary)]">
             فایل ویدیویی MP4، MOV یا زیرنویس SRT / JSON
           </p>
           <button
             type="button"
             onClick={onOpenFilePicker}
-            className="liquid-accent-btn mt-6 inline-flex h-10 items-center gap-2 rounded-full px-6 text-[13px] font-medium text-white transition-transform active:scale-[0.98]"
+            className="sonic-btn-primary mt-6 inline-flex h-10 items-center gap-2 rounded-[var(--radius-pill)] px-6 text-[13px] font-medium"
           >
             انتخاب ویدیو
           </button>
@@ -160,22 +150,22 @@ export const VideoStage: React.FC<VideoStageProps> = ({
             <button
               type="button"
               onClick={onDismissEmptyCard}
-              className="mt-4 text-[12px] text-[rgba(235,235,245,0.5)] transition-colors hover:text-[#F5F5F7]"
+              className="mt-3.5 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               ادامه با پیش‌نمایش نمونه
             </button>
           )}
         </div>
       ) : (
-        /* Hero Video Canvas — Large, Uncluttered, 24px Rounded Corners with Specular Rim */
+        /* Color-Accurate Video Canvas on Constant Dark Stage */
         <div className="relative flex h-full w-full items-center justify-center">
           <div
-            className="relative flex items-center justify-center overflow-hidden rounded-[24px] border border-white/[0.14] bg-[#0A0C12] shadow-[0_32px_70px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-300"
+            className="relative flex items-center justify-center overflow-hidden rounded-[var(--radius-panel)] border border-[var(--border-stage)] bg-[var(--bg-stage)] shadow-[var(--shadow-stage)]"
             style={{
               aspectRatio:
                 aspectRatio === '9:16' ? '9 / 16' : aspectRatio === '1:1' ? '1 / 1' : '16 / 9',
               height: aspectRatio === '16:9' ? 'auto' : '100%',
-              maxHeight: aspectRatio === '9:16' ? 'calc(100vh - 180px)' : 'calc(100vh - 210px)',
+              maxHeight: aspectRatio === '9:16' ? 'calc(100vh - 184px)' : 'calc(100vh - 210px)',
               width: aspectRatio === '16:9' ? 'min(100%, 720px)' : 'auto',
               maxWidth: '100%',
             }}
@@ -192,23 +182,23 @@ export const VideoStage: React.FC<VideoStageProps> = ({
             />
           </div>
 
-          {/* Optional Floating Extract Action when user uploaded a real local video */}
+          {/* Floating Extract Action when user uploaded a real local video */}
           {videoUrl && (
             <button
               type="button"
               disabled={isExtracting}
               onClick={onExtractSubtitles}
-              className="liquid-glass-elevated absolute top-3 left-1/2 -translate-x-1/2 inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[12px] font-medium text-[#F5F5F7] transition-all hover:bg-white/[0.14] disabled:opacity-50"
+              className="sonic-stage-controls absolute top-3 left-1/2 -translate-x-1/2 inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-[var(--radius-pill)] px-4 text-[12px] font-medium text-[var(--text-on-stage)] disabled:opacity-60"
             >
               {isExtracting ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0A84FF]" aria-hidden="true" />
-                  در حال تشخیص گفتار...
+                  <SonicPulseLoader size="sm" tone="peak" label="در حال تشخیص گفتار" />
+                  <span>در حال تشخیص گفتار...</span>
                 </>
               ) : (
                 <>
-                  <Sparkles className="h-3.5 w-3.5 text-[#0A84FF]" aria-hidden="true" />
-                  استخراج خودکار زیرنویس
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--sonic-mid)]" aria-hidden="true" />
+                  <span>استخراج خودکار زیرنویس</span>
                 </>
               )}
             </button>
@@ -219,23 +209,24 @@ export const VideoStage: React.FC<VideoStageProps> = ({
       {extractError && (
         <div
           role="alert"
-          className="liquid-glass-elevated absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-full border-[#FF453A]/35 px-4 py-1.5 text-[12px] text-[#FF6961]"
+          className="sonic-stage-controls absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-[var(--radius-pill)] border border-[var(--status-err-border)] px-4 py-1.5 text-[12px] font-medium text-[var(--status-err)]"
         >
           {extractError}
         </div>
       )}
 
-      {/* Floating QuickTime / Apple TV+ Playback Pill */}
+      {/* Floating Sonic Waveform Transport Bar (Max blur(12px)) */}
       <div
+        dir="ltr"
         data-testid="floating-playback-pill"
-        className="liquid-glass-elevated absolute bottom-3 left-1/2 z-20 flex h-12 w-[min(94%,540px)] -translate-x-1/2 items-center gap-3 rounded-full px-2.5"
+        className="sonic-stage-controls absolute bottom-3 left-1/2 z-20 flex h-13 w-[min(95%,580px)] -translate-x-1/2 items-center gap-3 rounded-[var(--radius-panel)] px-3"
       >
         {/* Play / Pause */}
         <button
           type="button"
           onClick={onTogglePlay}
           aria-label={isPlaying ? 'توقف پخش' : 'شروع پخش'}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F5F5F7] text-[#07080C] transition-transform hover:scale-105 active:scale-95"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-pill)] bg-[var(--text-on-stage)] text-[var(--bg-stage)] transition-transform duration-[var(--motion-instant)] ease-[var(--ease-snappy)] hover:scale-105 active:scale-95"
         >
           {isPlaying ? (
             <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
@@ -244,49 +235,19 @@ export const VideoStage: React.FC<VideoStageProps> = ({
           )}
         </button>
 
-        {/* Scrubber + Single-line Tabular Timecode */}
-        <div dir="ltr" className="flex flex-1 items-center gap-2.5 min-w-0">
-          <span className="font-mono-tabular shrink-0 text-[11px] text-[#F5F5F7]">
-            {formatShortTime(currentTimeMs)}
-          </span>
-
-          <div
-            ref={scrubberRef}
-            role="slider"
-            tabIndex={0}
-            aria-label="زمان پخش ویدیو"
-            aria-valuemin={0}
-            aria-valuemax={durationMs}
-            aria-valuenow={Math.round(currentTimeMs)}
-            onClick={(e) => handleScrub(e.clientX)}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowRight') onSeek(currentTimeMs + 500);
-              if (e.key === 'ArrowLeft') onSeek(currentTimeMs - 500);
-            }}
-            className="group relative flex h-5 flex-1 cursor-pointer items-center"
-          >
-            <div className="h-1 w-full overflow-hidden rounded-full bg-white/[0.16]">
-              <div
-                className="h-full rounded-full bg-[#0A84FF] transition-[width] duration-75"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-            <div
-              className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_1px_6px_rgba(0,0,0,0.6)] opacity-90 transition-transform group-hover:scale-115"
-              style={{ left: `${progressPct}%` }}
-            />
-          </div>
-
-          <span className="font-mono-tabular shrink-0 text-[11px] text-[rgba(235,235,245,0.48)]">
-            {formatShortTime(durationMs)}
-          </span>
-        </div>
+        {/* Acoustic Waveform Scrubber with Sonic Peak Playhead */}
+        <WaveformScrubber
+          peaks={waveformPeaks}
+          currentTimeMs={currentTimeMs}
+          durationMs={durationMs}
+          onSeek={onSeek}
+        />
 
         {/* Compact Aspect Ratio Switcher */}
         <div
           role="group"
           aria-label="نسبت تصویر"
-          className="hidden sm:flex shrink-0 items-center rounded-full bg-white/[0.06] p-0.5"
+          className="hidden sm:flex shrink-0 items-center gap-0.5 rounded-[var(--radius-control)] border border-[var(--border-stage)] p-0.5"
         >
           {ASPECT_OPTIONS.map((opt) => (
             <button
@@ -295,10 +256,10 @@ export const VideoStage: React.FC<VideoStageProps> = ({
               dir="ltr"
               aria-pressed={aspectRatio === opt.id}
               onClick={() => onChangeAspectRatio(opt.id)}
-              className={`font-mono-tabular whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-medium transition-all ${
+              className={`font-mono-tabular whitespace-nowrap rounded-[6px] px-2 py-1 text-[10px] font-medium transition-transform duration-[var(--motion-instant)] ease-[var(--ease-snappy)] active:scale-95 ${
                 aspectRatio === opt.id
-                  ? 'bg-white/[0.18] text-white'
-                  : 'text-[rgba(235,235,245,0.52)] hover:text-white'
+                  ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
+                  : 'text-[var(--text-on-stage-muted)] hover:text-[var(--text-on-stage)]'
               }`}
             >
               {opt.label}

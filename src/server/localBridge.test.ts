@@ -55,10 +55,11 @@ test('probes real repo structure (asr-engine, motion-studio, .claude/skills, ffm
   const status = probeLocalEnvironment(repoRoot);
   assert.equal(status.asrEngine.scriptPresent, true);
   assert.equal(status.motionStudio.configPresent, true);
-  assert.equal(status.agentSkills.count, 3);
+  assert.equal(status.agentSkills.count, 4);
   assert.ok(status.agentSkills.names.includes('persian-rtl-captions'));
   assert.ok(status.agentSkills.names.includes('vram-6gb-orchestrator'));
   assert.ok(status.agentSkills.names.includes('g614ju-render-profile'));
+  assert.ok(status.agentSkills.names.includes('sonic-design-system'));
   assert.ok(status.systemRamGb > 0);
 });
 

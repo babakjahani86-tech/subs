@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { Loader2, RefreshCw, Wand2 } from 'lucide-react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { RefreshCw, Undo2, Wand2 } from 'lucide-react';
 import type {
   CaptionPage,
   NormalizationReport,
   QualityIssue,
   WordToken,
 } from '../types/subtitle';
+import { SonicPulseLoader } from './SonicPulseLoader';
 
 interface WordQAEditorProps {
   words: WordToken[];
@@ -14,6 +15,8 @@ interface WordQAEditorProps {
   currentTimeMs: number;
   onSeek: (ms: number) => void;
   onUpdateWord: (id: string, patch: Partial<WordToken>) => void;
+  canUndo: boolean;
+  onUndo: () => void;
   onRunLocalNormalize: () => NormalizationReport;
   onRunRealign: () => Promise<void>;
   isRealigning: boolean;
@@ -22,6 +25,84 @@ interface WordQAEditorProps {
   lastReport: NormalizationReport | null;
 }
 
+interface TranscriptWordItemProps {
+  word: WordToken;
+  isActive: boolean;
+  needsFix: boolean;
+  isEditing: boolean;
+  draftText: string;
+  onDraftChange: (value: string) => void;
+  onSeekWord: (startMs: number) => void;
+  onStartEdit: (word: WordToken) => void;
+  onCommitEdit: (word: WordToken) => void;
+  onCancelEdit: () => void;
+}
+
+/**
+ * Memoized word token button so active playback highlight updates strictly
+ * the previous & current word without re-rendering the entire transcript list.
+ */
+const TranscriptWordItem: React.FC<TranscriptWordItemProps> = React.memo(
+  ({
+    word,
+    isActive,
+    needsFix,
+    isEditing,
+    draftText,
+    onDraftChange,
+    onSeekWord,
+    onStartEdit,
+    onCommitEdit,
+    onCancelEdit,
+  }) => {
+    if (isEditing) {
+      return (
+        <input
+          type="text"
+          autoFocus
+          value={draftText}
+          aria-label={`ویرایش کلمه ${word.text}`}
+          onChange={(e) => onDraftChange(e.target.value)}
+          onBlur={() => onCommitEdit(word)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') onCommitEdit(word);
+            if (e.key === 'Escape') onCancelEdit();
+          }}
+          className="w-28 rounded-[var(--radius-control)] border border-[var(--accent-primary)] bg-[var(--accent-soft)] px-2 py-0.5 text-right text-[15px] font-medium text-[var(--text-primary)]"
+        />
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        data-active-word={isActive ? 'true' : undefined}
+        onClick={() => onSeekWord(word.startMs + 20)}
+        onDoubleClick={() => onStartEdit(word)}
+        title={
+          needsFix
+            ? 'پیشنهاد اصلاح نیم‌فاصله یا حروف فارسی (دابل‌کلیک برای ویرایش)'
+            : 'کلیک: پرش زمان · دابل‌کلیک: ویرایش درجا'
+        }
+        className={`inline-block rounded-[var(--radius-control)] px-1.5 py-0.5 transition-transform duration-[var(--motion-instant)] ease-[var(--ease-snappy)] active:scale-95 ${
+          isActive
+            ? 'bg-[var(--sonic-peak-soft)] text-[var(--sonic-peak)] font-semibold'
+            : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+        } ${
+          needsFix
+            ? 'underline decoration-[var(--status-warn)] decoration-dotted underline-offset-[5px]'
+            : ''
+        }`}
+        style={{ unicodeBidi: 'isolate' }}
+      >
+        {word.text}
+      </button>
+    );
+  }
+);
+
+TranscriptWordItem.displayName = 'TranscriptWordItem';
+
 export const WordQAEditor: React.FC<WordQAEditorProps> = ({
   words,
   pages,
@@ -29,6 +110,8 @@ export const WordQAEditor: React.FC<WordQAEditorProps> = ({
   currentTimeMs,
   onSeek,
   onUpdateWord,
+  canUndo,
+  onUndo,
   onRunLocalNormalize,
   onRunRealign,
   isRealigning,
@@ -47,52 +130,87 @@ export const WordQAEditor: React.FC<WordQAEditorProps> = ({
     return set;
   }, [issues]);
 
-  const startInlineEdit = (word: WordToken) => {
+  // Compute active word ID once so React.memo prevents re-renders on untouched words
+  const activeWordId = useMemo(() => {
+    const found = words.find(
+      (w) => currentTimeMs >= w.startMs && currentTimeMs <= w.endMs + 60
+    );
+    return found?.id ?? null;
+  }, [currentTimeMs, words]);
+
+  const activePageId = useMemo(() => {
+    const found = pages.find(
+      (p) => currentTimeMs >= p.startMs && currentTimeMs <= p.endMs + 90
+    );
+    return found?.id ?? null;
+  }, [currentTimeMs, pages]);
+
+  const startInlineEdit = useCallback((word: WordToken) => {
     setEditingWordId(word.id);
     setDraftText(word.text);
-  };
+  }, []);
 
-  const commitInlineEdit = (word: WordToken) => {
-    const trimmed = draftText.trim();
-    if (trimmed && trimmed !== word.text) {
-      onUpdateWord(word.id, { text: trimmed });
-    }
+  const commitInlineEdit = useCallback(
+    (word: WordToken) => {
+      const trimmed = draftText.trim();
+      if (trimmed && trimmed !== word.text) {
+        onUpdateWord(word.id, { text: trimmed });
+      }
+      setEditingWordId(null);
+    },
+    [draftText, onUpdateWord]
+  );
+
+  const cancelInlineEdit = useCallback(() => {
     setEditingWordId(null);
-  };
+  }, []);
 
   return (
     <aside
       aria-label="بازبینی متن فارسی"
       data-testid="transcript-qa-panel"
-      className="liquid-glass flex h-full flex-col overflow-hidden rounded-[24px]"
+      className="sonic-surface flex h-full flex-col overflow-hidden rounded-[var(--radius-panel)]"
     >
-      {/* Minimal Header */}
-      <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
-        <h2 className="text-[14px] font-medium text-[#F5F5F7]">بازبینی متن</h2>
-        <div className="flex items-center gap-1.5 text-[11px] text-[rgba(235,235,245,0.48)] tabular-nums-fa">
+      {/* Clean Header */}
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">بازبینی متن</h2>
+          {canUndo && (
+            <button
+              type="button"
+              onClick={onUndo}
+              title="بازگشت آخرین ویرایش (Ctrl+Z)"
+              aria-label="بازگشت آخرین ویرایش متن"
+              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <Undo2 className="h-3 w-3" aria-hidden="true" />
+              <span className="hidden sm:inline">برگشت</span>
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] tabular-nums-fa">
           <span>{words.length} کلمه</span>
           <span aria-hidden="true">·</span>
           <span>{pages.length} بسته</span>
         </div>
       </div>
 
-      {/* Natural Flowing Transcript (Apple Podcasts + Descript style — zero backdrop-filter on items) */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5">
-        <p className="px-1 text-[11px] text-[rgba(235,235,245,0.42)]">
-          کلیک برای پرش به لحظه ویدیو · دابل‌کلیک برای ویرایش درجا
+      {/* Flowing Inline Transcript */}
+      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2">
+        <p className="px-1.5 text-[11px] text-[var(--text-muted)]">
+          کلیک برای پرش زمان · دابل‌کلیک برای ویرایش درجا
         </p>
 
         {pages.map((page) => {
-          const isPageActive =
-            currentTimeMs >= page.startMs && currentTimeMs <= page.endMs + 90;
+          const isPageActive = activePageId === page.id;
 
           return (
             <div
               key={page.id}
-              className={`rounded-[16px] px-3.5 py-2.5 transition-colors duration-150 ${
+              className={`rounded-[var(--radius-card)] border px-3 py-2.5 ${
                 isPageActive
-                  ? 'bg-white/[0.07]'
-                  : 'bg-transparent hover:bg-white/[0.035]'
+                  ? 'border-[var(--border-strong)] bg-[var(--bg-subtle)]'
+                  : 'border-transparent bg-transparent hover:bg-[var(--bg-subtle)]'
               }`}
             >
               <div
@@ -100,83 +218,47 @@ export const WordQAEditor: React.FC<WordQAEditorProps> = ({
                 className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[15px] leading-[1.85]"
                 style={{ unicodeBidi: 'plaintext' }}
               >
-                {page.words.map((word) => {
-                  const isActiveWord =
-                    currentTimeMs >= word.startMs && currentTimeMs <= word.endMs + 60;
-                  const needsFix = issueWordIds.has(word.id);
-                  const isEditing = editingWordId === word.id;
-
-                  if (isEditing) {
-                    return (
-                      <input
-                        key={word.id}
-                        type="text"
-                        autoFocus
-                        value={draftText}
-                        aria-label={`ویرایش کلمه ${word.text}`}
-                        onChange={(e) => setDraftText(e.target.value)}
-                        onBlur={() => commitInlineEdit(word)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') commitInlineEdit(word);
-                          if (e.key === 'Escape') setEditingWordId(null);
-                        }}
-                        className="w-28 rounded-lg border border-[#0A84FF]/70 bg-[#0A84FF]/15 px-2 py-0.5 text-right text-[15px] text-white outline-none"
-                      />
-                    );
-                  }
-
-                  return (
-                    <button
-                      key={word.id}
-                      type="button"
-                      onClick={() => onSeek(word.startMs + 20)}
-                      onDoubleClick={() => startInlineEdit(word)}
-                      title={
-                        needsFix
-                          ? 'پیشنهاد اصلاح نیم‌فاصله یا حروف فارسی (دابل‌کلیک برای ویرایش)'
-                          : 'کلیک: پرش زمان · دابل‌کلیک: ویرایش درجا'
-                      }
-                      className={`inline-block rounded-lg px-1.5 py-0.5 transition-colors duration-150 ${
-                        isActiveWord
-                          ? 'bg-[#0A84FF]/28 text-white font-medium'
-                          : 'text-[rgba(245,245,247,0.82)] hover:bg-white/[0.08] hover:text-white'
-                      } ${
-                        needsFix
-                          ? 'underline decoration-[#FF9F0A]/75 decoration-dotted underline-offset-[5px]'
-                          : ''
-                      }`}
-                      style={{ unicodeBidi: 'isolate' }}
-                    >
-                      {word.text}
-                    </button>
-                  );
-                })}
+                {page.words.map((word) => (
+                  <TranscriptWordItem
+                    key={word.id}
+                    word={word}
+                    isActive={activeWordId === word.id}
+                    needsFix={issueWordIds.has(word.id)}
+                    isEditing={editingWordId === word.id}
+                    draftText={editingWordId === word.id ? draftText : ''}
+                    onDraftChange={setDraftText}
+                    onSeekWord={onSeek}
+                    onStartEdit={startInlineEdit}
+                    onCommitEdit={commitInlineEdit}
+                    onCancelEdit={cancelInlineEdit}
+                  />
+                ))}
               </div>
             </div>
           );
         })}
 
         {lastReport && lastReport.wordsChanged > 0 && (
-          <p className="px-2 pt-1 text-[11px] text-[#30D158]/90">
+          <p className="px-2 pt-1 text-[11px] font-medium text-[var(--status-ok)]">
             {lastReport.wordsChanged} واژه فارسی و نیم‌فاصله با موفقیت اصلاح شد.
           </p>
         )}
 
         {realignError && (
-          <p role="alert" className="px-2 pt-1 text-[11px] text-[#FF6961]">
+          <p role="alert" className="px-2 pt-1 text-[11px] font-medium text-[var(--status-err)]">
             {realignError}
           </p>
         )}
       </div>
 
-      {/* Minimal Glass Footer — Strictly 2 Buttons */}
-      <div className="grid grid-cols-2 gap-2 border-t border-white/[0.08] px-4 py-3.5">
+      {/* Minimal Footer — Strictly 2 Buttons */}
+      <div className="grid grid-cols-2 gap-2 border-t border-[var(--border-subtle)] px-3 py-3">
         <button
           type="button"
           onClick={onRunLocalNormalize}
-          className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.06] px-3 text-[12px] font-medium text-[#F5F5F7] transition-colors hover:bg-white/[0.12]"
+          className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
         >
-          <Wand2 className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+          <Wand2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
           اصلاح نیم‌فاصله
         </button>
 
@@ -184,14 +266,14 @@ export const WordQAEditor: React.FC<WordQAEditorProps> = ({
           type="button"
           disabled={!hasManualEdits || isRealigning}
           onClick={onRunRealign}
-          className={`inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[12px] font-medium transition-all ${
+          className={`inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] px-3 text-[12px] font-medium ${
             hasManualEdits
-              ? 'border border-[#0A84FF]/50 bg-[#0A84FF]/22 text-white hover:bg-[#0A84FF]/32'
-              : 'border border-white/[0.06] bg-white/[0.03] text-[rgba(235,235,245,0.34)] cursor-not-allowed'
+              ? 'sonic-btn-primary'
+              : 'border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)] cursor-not-allowed'
           }`}
         >
           {isRealigning ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            <SonicPulseLoader size="sm" tone="on-accent" label="در حال هم‌ترازی" />
           ) : (
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           )}

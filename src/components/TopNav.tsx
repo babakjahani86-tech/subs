@@ -1,7 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { Download, Film, Settings } from 'lucide-react';
+import { AudioLines, CheckCircle2, Download, Settings } from 'lucide-react';
 import type { LocalPreflightStatus, PipelineConfig } from '../types/subtitle';
+import type { ThemePreference } from '../utils/theme';
 import { SystemStatusPopover } from './SystemStatusPopover';
+import { ThemeToggle } from './ThemeToggle';
+import { SonicPulseLoader } from './SonicPulseLoader';
 
 export type StudioStepId = 'video' | 'transcript' | 'style';
 
@@ -10,6 +13,8 @@ interface TopNavProps {
   onSelectStep: (step: StudioStepId) => void;
   fileName: string;
   onPickVideo: () => void;
+  themePreference: ThemePreference;
+  onChangeTheme: (next: ThemePreference) => void;
   preflight: LocalPreflightStatus | null;
   isLoadingPreflight: boolean;
   onRefreshPreflight: () => void;
@@ -32,6 +37,8 @@ export const TopNav: React.FC<TopNavProps> = ({
   onSelectStep,
   fileName,
   onPickVideo,
+  themePreference,
+  onChangeTheme,
   preflight,
   isLoadingPreflight,
   onRefreshPreflight,
@@ -45,34 +52,30 @@ export const TopNav: React.FC<TopNavProps> = ({
   const [popoverOpen, setPopoverOpen] = useState(false);
   const statusTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const statusText = isBusy
-    ? busyLabel || 'در حال پردازش'
-    : preflight?.ffmpeg.available || preflight?.asrEngine.packagesReady
-    ? 'آماده'
-    : 'آماده';
+  const statusText = isBusy ? busyLabel || 'در حال پردازش' : 'آماده';
 
   return (
     <header className="relative z-40 shrink-0">
-      <div className="liquid-glass mx-auto flex h-[52px] w-full items-center justify-between gap-2 sm:gap-4 rounded-[20px] px-2.5 sm:px-4">
-        {/* Right Zone (RTL): Minimal Brand Mark + Current Video File (click to swap) */}
+      <div className="sonic-surface mx-auto flex h-[52px] w-full items-center justify-between gap-2 sm:gap-4 rounded-[var(--radius-panel)] px-2.5 sm:px-3.5">
+        {/* Right Zone (RTL): Minimal Sonic Mark + Active Media Picker */}
         <button
           type="button"
           onClick={onPickVideo}
           title="کلیک برای انتخاب یا تعویض ویدیو"
-          className="group flex min-w-0 items-center gap-2 rounded-full py-1 sm:pl-2.5 sm:pr-1 text-right transition-colors hover:bg-white/[0.06]"
+          className="group flex min-w-0 items-center gap-2 rounded-[var(--radius-control)] py-1 sm:pl-2.5 sm:pr-1 text-right hover:bg-[var(--bg-hover)]"
         >
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.1] text-[#F5F5F7] shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]">
-            <Film className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+            <AudioLines className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
-          <span className="hidden sm:inline truncate max-w-[160px] md:max-w-[220px] text-[13px] font-medium text-[#F5F5F7] whitespace-nowrap">
+          <span className="hidden sm:inline truncate max-w-[160px] md:max-w-[220px] text-[13px] font-semibold text-[var(--text-primary)] whitespace-nowrap">
             {fileName}
           </span>
         </button>
 
-        {/* Center Zone: Apple 3-Step Segmented Pill */}
+        {/* Center Zone: 3-Step Segmented Studio Control */}
         <nav
           aria-label="مراحل کار استودیو"
-          className="flex items-center rounded-full bg-white/[0.05] p-0.5 sm:p-1 border border-white/[0.08]"
+          className="flex items-center rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5"
         >
           {STEPS.map((step) => {
             const isActive = activeStep === step.id;
@@ -82,10 +85,10 @@ export const TopNav: React.FC<TopNavProps> = ({
                 type="button"
                 aria-current={isActive ? 'step' : undefined}
                 onClick={() => onSelectStep(step.id)}
-                className={`whitespace-nowrap shrink-0 rounded-full px-2.5 sm:px-4 py-1 text-[11px] sm:text-[12px] font-medium transition-all duration-200 ${
+                className={`whitespace-nowrap shrink-0 rounded-[var(--radius-pill)] px-2.5 sm:px-4 py-1 text-[11px] sm:text-[12px] font-medium transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] active:scale-[0.98] ${
                   isActive
-                    ? 'liquid-pill-active text-[#F5F5F7]'
-                    : 'text-[rgba(235,235,245,0.58)] hover:text-[#F5F5F7]'
+                    ? 'sonic-segment-active'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {step.label}
@@ -94,8 +97,10 @@ export const TopNav: React.FC<TopNavProps> = ({
           })}
         </nav>
 
-        {/* Left Zone (RTL): Minimal System Status Pill + Settings Gear + Primary Accent Export */}
+        {/* Left Zone (RTL): Theme Toggle + System Status Popover Trigger + Settings + Export CTA */}
         <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <ThemeToggle preference={themePreference} onChange={onChangeTheme} />
+
           <button
             ref={statusTriggerRef}
             type="button"
@@ -103,14 +108,16 @@ export const TopNav: React.FC<TopNavProps> = ({
             aria-expanded={popoverOpen}
             aria-label="وضعیت موتور محلی و حافظه"
             data-testid="system-status-pill"
-            className="hidden sm:inline-flex h-8 items-center gap-2 whitespace-nowrap shrink-0 rounded-full border border-white/[0.1] bg-white/[0.05] px-3 text-[12px] font-normal text-[rgba(235,235,245,0.8)] transition-colors hover:bg-white/[0.1]"
+            className="hidden sm:inline-flex h-8 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
           >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                isBusy ? 'bg-[#0A84FF]' : 'bg-[#30D158]'
-              }`}
-              aria-hidden="true"
-            />
+            {isBusy ? (
+              <SonicPulseLoader size="sm" tone="peak" label="در حال اجرا" />
+            ) : (
+              <CheckCircle2
+                className="h-3.5 w-3.5 shrink-0 text-[var(--sonic-mid)]"
+                aria-hidden="true"
+              />
+            )}
             <span className="tabular-nums-fa">{statusText}</span>
           </button>
 
@@ -118,7 +125,7 @@ export const TopNav: React.FC<TopNavProps> = ({
             type="button"
             onClick={onOpenSettings}
             aria-label="تنظیمات پیشرفته"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-[rgba(235,235,245,0.68)] transition-colors hover:bg-white/[0.1] hover:text-[#F5F5F7]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <Settings className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -126,7 +133,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           <button
             type="button"
             onClick={onOpenExport}
-            className="liquid-accent-btn inline-flex h-8 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full px-3 sm:px-4 text-[11px] sm:text-[12px] font-medium text-white transition-all active:scale-[0.98]"
+            className="sonic-btn-primary inline-flex h-8 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-[var(--radius-pill)] px-3 sm:px-4 text-[11px] sm:text-[12px] font-medium"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>خروجی</span>

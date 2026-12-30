@@ -48,48 +48,44 @@ function drawDemoStudioBackdrop(
   currentTimeMs: number
 ) {
   const grad = ctx.createLinearGradient(0, 0, width, height);
-  grad.addColorStop(0, '#0F1522');
-  grad.addColorStop(0.5, '#131A29');
-  grad.addColorStop(1, '#090C12');
+  grad.addColorStop(0, '#16181E');
+  grad.addColorStop(0.55, '#12151C');
+  grad.addColorStop(1, '#0B0D11');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle moving studio key-light vignette
+  // Subtle moving acoustic studio key-light vignette
   const phase = (currentTimeMs / 4000) * Math.PI * 2;
   const cx = width * (0.5 + Math.cos(phase) * 0.08);
   const cy = height * (0.34 + Math.sin(phase) * 0.04);
-  const radial = ctx.createRadialGradient(cx, cy, 10, cx, cy, width * 0.72);
-  radial.addColorStop(0, 'rgba(10, 132, 255, 0.15)');
-  radial.addColorStop(0.55, 'rgba(30, 41, 59, 0.18)');
-  radial.addColorStop(1, 'rgba(9, 12, 18, 0)');
+  const radial = ctx.createRadialGradient(cx, cy, 10, cx, cy, width * 0.7);
+  radial.addColorStop(0, 'rgba(43, 91, 255, 0.16)');
+  radial.addColorStop(0.55, 'rgba(0, 168, 150, 0.08)');
+  radial.addColorStop(1, 'rgba(11, 13, 17, 0)');
   ctx.fillStyle = radial;
   ctx.fillRect(0, 0, width, height);
 
-  // Minimal camera studio framing marks (clean architectural studio guide)
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  // Minimal camera studio framing marks
+  ctx.strokeStyle = 'rgba(243, 245, 248, 0.12)';
   ctx.lineWidth = 1;
   const pad = 28;
   const tick = 14;
   ctx.beginPath();
-  // Top-left
   ctx.moveTo(pad, pad + tick);
   ctx.lineTo(pad, pad);
   ctx.lineTo(pad + tick, pad);
-  // Top-right
   ctx.moveTo(width - pad - tick, pad);
   ctx.lineTo(width - pad, pad);
   ctx.lineTo(width - pad, pad + tick);
-  // Bottom-left
   ctx.moveTo(pad, height - pad - tick);
   ctx.lineTo(pad, height - pad);
   ctx.lineTo(pad + tick, height - pad);
-  // Bottom-right
   ctx.moveTo(width - pad - tick, height - pad);
   ctx.lineTo(width - pad, height - pad);
   ctx.lineTo(width - pad, height - pad - tick);
   ctx.stroke();
 
-  // Subtle audio-reactive visualizer bars in upper studio field
+  // Subtle audio-reactive visualizer bars (Sonic Mid & Sonic Peak)
   const barCount = 28;
   const totalBarW = Math.min(width * 0.52, 260);
   const startX = (width - totalBarW) / 2;
@@ -101,7 +97,12 @@ function drawDemoStudioBackdrop(
       Math.abs(Math.sin(currentTimeMs * 0.006 + i * 0.45)) *
       Math.abs(Math.cos(currentTimeMs * 0.003 + i * 0.2));
     const h = 8 + wave * 42;
-    ctx.fillStyle = i % 5 === 0 ? 'rgba(245, 158, 11, 0.35)' : 'rgba(148, 163, 184, 0.22)';
+    ctx.fillStyle =
+      i === Math.floor(barCount / 2)
+        ? 'rgba(255, 77, 46, 0.52)'
+        : i % 4 === 0
+        ? 'rgba(0, 168, 150, 0.42)'
+        : 'rgba(243, 245, 248, 0.20)';
     drawRoundedRect(ctx, startX + i * step, centerY - h / 2, Math.max(2, step * 0.48), h, 2);
     ctx.fill();
   }
@@ -109,7 +110,7 @@ function drawDemoStudioBackdrop(
   // Quiet bottom contrast scrim for realistic caption legibility testing
   const scrim = ctx.createLinearGradient(0, height * 0.58, 0, height);
   scrim.addColorStop(0, 'rgba(0,0,0,0)');
-  scrim.addColorStop(1, 'rgba(0,0,0,0.68)');
+  scrim.addColorStop(1, 'rgba(7,8,11,0.70)');
   ctx.fillStyle = scrim;
   ctx.fillRect(0, height * 0.58, width, height * 0.42);
 }

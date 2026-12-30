@@ -5,7 +5,6 @@ import {
   ChevronUp,
   Download,
   Film,
-  Loader2,
   X,
 } from 'lucide-react';
 import type {
@@ -23,6 +22,7 @@ import {
   exportSRT,
 } from '../utils/captionChunker';
 import { apiFetch } from '../utils/apiClient';
+import { SonicPulseLoader } from './SonicPulseLoader';
 
 interface ExportModalProps {
   open: boolean;
@@ -103,7 +103,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     return exportASS(pages, style, res);
   }, [aspectRatio, pages, style]);
 
-  // Smooth stage progression while server render is executing
   useEffect(() => {
     if (!isRendering) return;
     setStageIdx(0);
@@ -120,7 +119,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const safeSlug =
     title.replace(/[^a-zA-Z0-9\u0600-\u06FF_-]+/g, '-').slice(0, 32) || 'kinetic-subtitles';
 
-  // Auto-select fast FFmpeg engine if user hasn't installed Remotion locally yet
   const effectiveEngine: 'ffmpeg-libass' | 'remotion-nvenc' =
     pipelineConfig.renderEngine === 'remotion-nvenc' && !preflight?.motionStudio.remotionInstalled
       ? 'ffmpeg-libass'
@@ -206,21 +204,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-sheet-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-scrim)] p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         data-testid="export-glass-sheet"
-        className="liquid-glass-elevated w-full max-w-[440px] overflow-hidden rounded-[24px] p-6"
+        className="sonic-surface sonic-animate-in w-full max-w-[440px] overflow-hidden rounded-[var(--radius-panel)] p-6 shadow-[var(--shadow-popover)]"
       >
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h2 id="export-sheet-title" className="text-[16px] font-medium text-[#F5F5F7]">
+            <h2 id="export-sheet-title" className="text-[16px] font-semibold text-[var(--text-primary)]">
               خروجی ویدیو
             </h2>
-            <p className="mt-0.5 text-[12px] text-[rgba(235,235,245,0.52)]">
+            <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
               <span dir="ltr" className="font-mono-tabular">
                 {aspectRatio}
               </span>{' '}
@@ -234,22 +232,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="بستن پنجره خروجی"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-[rgba(235,235,245,0.65)] transition-colors hover:bg-white/[0.12] hover:text-white"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Simple 2-Mode Engine Selector */}
-        <div className="mt-5 grid grid-cols-2 rounded-full border border-white/[0.08] bg-white/[0.05] p-1 text-[12px]">
+        {/* 2-Mode Engine Selector */}
+        <div className="mt-5 grid grid-cols-2 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-[12px]">
           <button
             type="button"
             aria-pressed={effectiveEngine === 'ffmpeg-libass'}
             onClick={() => onChangeRenderEngine('ffmpeg-libass')}
-            className={`rounded-full py-1.5 font-medium transition-all ${
+            className={`rounded-[var(--radius-pill)] py-1.5 font-medium transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
               effectiveEngine === 'ffmpeg-libass'
-                ? 'liquid-pill-active text-[#F5F5F7]'
-                : 'text-[rgba(235,235,245,0.55)] hover:text-[#F5F5F7]'
+                ? 'sonic-segment-active'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             سریع (FFmpeg)
@@ -258,10 +256,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             type="button"
             aria-pressed={effectiveEngine === 'remotion-nvenc'}
             onClick={() => onChangeRenderEngine('remotion-nvenc')}
-            className={`rounded-full py-1.5 font-medium transition-all ${
+            className={`rounded-[var(--radius-pill)] py-1.5 font-medium transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
               effectiveEngine === 'remotion-nvenc'
-                ? 'liquid-pill-active text-[#F5F5F7]'
-                : 'text-[rgba(235,235,245,0.55)] hover:text-[#F5F5F7]'
+                ? 'sonic-segment-active'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             استودیویی (Remotion)
@@ -271,32 +269,35 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         {/* Progress or Result Area */}
         <div className="mt-5">
           {isRendering && (
-            <div className="space-y-3 rounded-[16px] bg-white/[0.04] p-4">
+            <div className="space-y-3 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
               <div className="flex items-center justify-between text-[12px]">
-                <span className="inline-flex items-center gap-2 text-[#F5F5F7]">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0A84FF]" />
+                <span className="inline-flex items-center gap-2 font-medium text-[var(--text-primary)]">
+                  <SonicPulseLoader size="sm" tone="peak" label="در حال رندر" />
                   {PROGRESS_STAGES[stageIdx]}
                 </span>
-                <span dir="ltr" className="font-mono-tabular text-[11px] text-[rgba(235,235,245,0.62)]">
+                <span dir="ltr" className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
                   {progressPct}%
                 </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                dir="ltr"
+                className="h-1.5 w-full overflow-hidden rounded-[var(--radius-pill)] bg-[var(--bg-hover)]"
+              >
                 <div
-                  className="h-full rounded-full bg-[#0A84FF] transition-all duration-500"
-                  style={{ width: `${progressPct}%` }}
+                  className="h-full w-full origin-left rounded-[var(--radius-pill)] bg-[var(--accent-primary)] transition-transform duration-[var(--motion-normal)] ease-[var(--ease-snappy)]"
+                  style={{ transform: `scaleX(${Math.max(0.05, progressPct / 100)})` }}
                 />
               </div>
             </div>
           )}
 
           {result && !isRendering && (
-            <div className="rounded-[16px] border border-[#30D158]/25 bg-[#30D158]/[0.08] p-4 text-center space-y-2">
-              <div className="inline-flex items-center gap-2 text-[13px] font-medium text-[#30D158]">
+            <div className="space-y-2 rounded-[var(--radius-card)] border border-[var(--status-ok-border)] bg-[var(--status-ok-soft)] p-4 text-center">
+              <div className="inline-flex items-center gap-2 text-[13px] font-semibold text-[var(--status-ok)]">
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 ویدیوی نهایی آماده دانلود است
               </div>
-              <p dir="ltr" className="font-mono-tabular text-[11px] text-[rgba(235,235,245,0.65)]">
+              <p dir="ltr" className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
                 MP4 · {(result.sizeBytes / 1024).toFixed(1)} KB
               </p>
             </div>
@@ -305,7 +306,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           {renderError && !isRendering && (
             <div
               role="alert"
-              className="rounded-[16px] border border-[#FF453A]/30 bg-[#FF453A]/10 px-4 py-3 text-[12px] leading-relaxed text-[#FF6961]"
+              className="rounded-[var(--radius-card)] border border-[var(--status-err-border)] bg-[var(--status-err-soft)] px-4 py-3 text-[12px] leading-relaxed text-[var(--status-err)]"
             >
               {renderError}
             </div>
@@ -320,10 +321,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               disabled={isDownloading}
               onClick={handleDownloadMp4}
               data-testid="download-mp4-btn"
-              className="liquid-accent-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[13px] font-medium text-white transition-all active:scale-[0.98] disabled:opacity-50"
+              className="sonic-btn-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-pill)] text-[13px] font-medium disabled:opacity-55"
             >
               {isDownloading ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <SonicPulseLoader size="sm" tone="on-accent" label="در حال دانلود" />
               ) : (
                 <Download className="h-4 w-4" aria-hidden="true" />
               )}
@@ -334,9 +335,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               type="button"
               disabled={isRendering}
               onClick={handleStartRender}
-              className="liquid-accent-btn inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[13px] font-medium text-white transition-all active:scale-[0.98] disabled:opacity-50"
+              className="sonic-btn-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-pill)] text-[13px] font-medium disabled:opacity-55"
             >
-              <Film className="h-4 w-4" aria-hidden="true" />
+              {isRendering ? (
+                <SonicPulseLoader size="sm" tone="on-accent" label="در حال رندر" />
+              ) : (
+                <Film className="h-4 w-4" aria-hidden="true" />
+              )}
               {isRendering ? 'در حال رندر ویدیو...' : 'شروع رندر MP4'}
             </button>
           )}
@@ -345,7 +350,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <button
               type="button"
               onClick={handleStartRender}
-              className="inline-flex h-9 w-full items-center justify-center rounded-full bg-white/[0.06] text-[12px] text-[rgba(235,235,245,0.75)] transition-colors hover:bg-white/[0.11] hover:text-white"
+              className="inline-flex h-9 w-full items-center justify-center rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
             >
               رندر مجدد با تغییرات جدید
             </button>
@@ -353,13 +358,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
 
         {/* Quiet 1-Click Subtitle Downloads */}
-        <div className="mt-5 flex items-center justify-between border-t border-white/[0.08] pt-4 text-[11px] text-[rgba(235,235,245,0.52)]">
+        <div className="mt-5 flex items-center justify-between border-t border-[var(--border-subtle)] pt-4 text-[11px] text-[var(--text-secondary)]">
           <span>فایل زیرنویس:</span>
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => downloadTextFile(`${safeSlug}.srt`, srtText, 'text/plain;charset=utf-8')}
-              className="transition-colors hover:text-[#F5F5F7]"
+              className="font-mono-tabular font-medium hover:text-[var(--accent-primary)]"
             >
               SRT
             </button>
@@ -369,7 +374,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               onClick={() =>
                 downloadTextFile(`${safeSlug}.captions.json`, remotionJson, 'application/json;charset=utf-8')
               }
-              className="transition-colors hover:text-[#F5F5F7]"
+              className="font-mono-tabular font-medium hover:text-[var(--accent-primary)]"
             >
               JSON
             </button>
@@ -377,19 +382,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <button
               type="button"
               onClick={() => downloadTextFile(`${safeSlug}.ass`, assText, 'text/plain;charset=utf-8')}
-              className="transition-colors hover:text-[#F5F5F7]"
+              className="font-mono-tabular font-medium hover:text-[var(--accent-primary)]"
             >
               ASS
             </button>
           </div>
         </div>
 
-        {/* Optional Collapsible Technical Details (Hidden by default) */}
+        {/* Optional Collapsible Technical Details */}
         <div className="mt-3 text-center">
           <button
             type="button"
             onClick={() => setShowTechDetails((s) => !s)}
-            className="inline-flex items-center gap-1 text-[11px] text-[rgba(235,235,245,0.38)] transition-colors hover:text-[rgba(235,235,245,0.72)]"
+            className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           >
             <span>جزئیات فنی</span>
             {showTechDetails ? (
@@ -402,7 +407,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           {showTechDetails && (
             <div
               dir="ltr"
-              className="font-mono-tabular mt-2.5 rounded-xl bg-black/40 p-3 text-left text-[10px] leading-relaxed text-[rgba(235,235,245,0.58)] space-y-1"
+              className="font-mono-tabular mt-2.5 space-y-1 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-code)] p-3 text-left text-[10px] leading-relaxed text-[var(--text-secondary)]"
             >
               <div>engine: {effectiveEngine}</div>
               <div>
@@ -413,7 +418,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     : 'libx264')}
               </div>
               {result?.outputFilePath && <div>output: {result.outputFilePath}</div>}
-              {renderError && <div className="text-[#FF6961]">error: {renderError}</div>}
+              {renderError && <div className="text-[var(--status-err)]">error: {renderError}</div>}
             </div>
           )}
         </div>

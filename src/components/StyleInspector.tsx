@@ -1,5 +1,6 @@
 import React from 'react';
 import type { MotionPresetId, MotionStyleConfig, PipelineConfig } from '../types/subtitle';
+import { CAPTION_SWATCHES } from '../data/captionPalette';
 
 interface StyleInspectorProps {
   style: MotionStyleConfig;
@@ -19,14 +20,6 @@ const VISUAL_PRESETS: Array<{
   { id: 'hook-impact', name: 'پاپ کلیدی' },
 ];
 
-const CURATED_SWATCHES: Array<{ hex: string; label: string }> = [
-  { hex: '#0A84FF', label: 'آبی اپل' },
-  { hex: '#F59E0B', label: 'کهربایی' },
-  { hex: '#EAB308', label: 'زرد لیمویی' },
-  { hex: '#30D158', label: 'زمردی' },
-  { hex: '#FB7185', label: 'مرجانی' },
-];
-
 export const StyleInspector: React.FC<StyleInspectorProps> = ({
   style,
   onChangeStyle,
@@ -37,28 +30,29 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
     <aside
       aria-label="تنظیمات استایل و موشن"
       data-testid="style-inspector-panel"
-      className="liquid-glass flex h-full flex-col overflow-hidden rounded-[24px]"
+      className="sonic-surface flex h-full flex-col overflow-hidden rounded-[var(--radius-panel)]"
     >
-      {/* Minimal Header */}
-      <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
-        <h2 className="text-[14px] font-medium text-[#F5F5F7]">استایل و موشن</h2>
+      {/* Clean Header */}
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
+        <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">استایل و موشن</h2>
       </div>
 
       {/* Inspector Body */}
       <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-4">
         {/* 1. Visual Presets 2-Column Grid */}
         <div className="space-y-2">
-          <span className="block px-1 text-[11px] font-medium text-[rgba(235,235,245,0.58)]">
+          <span className="block px-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
             قالب‌های آماده
           </span>
 
           <div
             role="radiogroup"
             aria-label="انتخاب قالب زیرنویس"
-            className="grid grid-cols-2 gap-1.5"
+            className="grid grid-cols-2 gap-2"
           >
-            {VISUAL_PRESETS.map((preset) => {
+            {VISUAL_PRESETS.map((preset, idx) => {
               const active = style.preset === preset.id;
+              const spanFull = idx === VISUAL_PRESETS.length - 1 && VISUAL_PRESETS.length % 2 === 1;
               return (
                 <button
                   key={preset.id}
@@ -66,19 +60,21 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
                   role="radio"
                   aria-checked={active}
                   onClick={() => onChangeStyle({ preset: preset.id })}
-                  className={`flex flex-col items-center justify-between rounded-[14px] border p-2 text-center transition-all duration-150 ${
+                  className={`flex flex-col items-center justify-between rounded-[var(--radius-card)] border p-2 text-center transition-transform duration-[var(--motion-instant)] ease-[var(--ease-snappy)] active:scale-[0.98] ${
+                    spanFull ? 'col-span-2' : ''
+                  } ${
                     active
-                      ? 'border-[#0A84FF]/70 bg-[#0A84FF]/[0.14]'
-                      : 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06]'
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
-                  {/* Visual Mini Specimen */}
-                  <div className="flex h-8 w-full items-center justify-center rounded-[9px] bg-black/35 px-1.5 text-[11px]">
+                  {/* Visual Mini Specimen on Constant Dark Acoustic Stage */}
+                  <div className="flex h-8 w-full items-center justify-center rounded-[var(--radius-control)] bg-[var(--bg-stage)] px-1.5 text-[11px]">
                     {preset.id === 'kinetic-box' && (
                       <span className="inline-flex items-center gap-1">
-                        <span className="text-white/75">متن</span>
+                        <span className="text-[var(--text-on-stage-muted)]">متن</span>
                         <span
-                          className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-[#07080C]"
+                          className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-on-swatch-dark)]"
                           style={{ backgroundColor: style.boxColor }}
                         >
                           فعال
@@ -87,7 +83,7 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
                     )}
                     {preset.id === 'word-pop' && (
                       <span className="inline-flex items-baseline gap-1">
-                        <span className="text-[10px] text-white/45">کلمه</span>
+                        <span className="text-[10px] text-[var(--text-on-stage-muted)]">کلمه</span>
                         <span
                           className="text-[13px] font-semibold"
                           style={{ color: style.activeColor }}
@@ -97,29 +93,32 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
                       </span>
                     )}
                     {preset.id === 'editorial-clean' && (
-                      <span className="rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] text-white border border-white/15">
+                      <span className="rounded-[6px] border border-[var(--border-stage)] px-1.5 py-0.5 text-[10px] text-[var(--text-on-stage)]">
                         تیتر <span style={{ color: style.activeColor }}>برند</span>
                       </span>
                     )}
                     {preset.id === 'fluorescent-sweep' && (
                       <span className="inline-flex items-center gap-1">
-                        <span style={{ color: style.activeColor }} className="-translate-y-0.5 font-medium">
+                        <span
+                          style={{ color: style.activeColor }}
+                          className="-translate-y-0.5 font-medium"
+                        >
                           نور
                         </span>
-                        <span className="text-white/45">جاری</span>
+                        <span className="text-[var(--text-on-stage-muted)]">جاری</span>
                       </span>
                     )}
                     {preset.id === 'hook-impact' && (
                       <span className="inline-flex items-center gap-1 font-display-hook text-[13px]">
                         <span style={{ color: style.emphasisColor }}>قلاب</span>
-                        <span className="text-white/80">ریلز</span>
+                        <span className="text-[var(--text-on-stage)]">ریلز</span>
                       </span>
                     )}
                   </div>
 
                   <span
                     className={`mt-1.5 text-[11px] font-medium ${
-                      active ? 'text-[#F5F5F7]' : 'text-[rgba(235,235,245,0.65)]'
+                      active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'
                     }`}
                   >
                     {preset.name}
@@ -130,14 +129,14 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
           </div>
         </div>
 
-        {/* 2. Minimal Typography Controls */}
-        <div className="space-y-3 border-t border-white/[0.08] pt-3.5">
-          <span className="block px-1 text-[11px] font-medium text-[rgba(235,235,245,0.58)]">
+        {/* 2. Typography Controls */}
+        <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3.5">
+          <span className="block px-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
             تایپوگرافی
           </span>
 
           {/* Font Selector */}
-          <div className="grid grid-cols-2 rounded-full bg-white/[0.05] p-0.5 border border-white/[0.08]">
+          <div className="grid grid-cols-2 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5">
             {(
               [
                 { id: 'Vazirmatn', label: 'وزیرمتن' },
@@ -149,10 +148,10 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
                 type="button"
                 aria-pressed={style.fontFamily === font.id}
                 onClick={() => onChangeStyle({ fontFamily: font.id })}
-                className={`rounded-full py-1 text-[11px] font-medium transition-all ${
+                className={`rounded-[var(--radius-pill)] py-1 text-[11px] font-medium transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
                   style.fontFamily === font.id
-                    ? 'liquid-pill-active text-[#F5F5F7]'
-                    : 'text-[rgba(235,235,245,0.55)] hover:text-[#F5F5F7]'
+                    ? 'sonic-segment-active'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {font.label}
@@ -161,12 +160,12 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
           </div>
 
           {/* Font Size Slider */}
-          <div className="space-y-1.5 px-1">
+          <div className="space-y-1.5 px-0.5">
             <div className="flex items-center justify-between text-[11px]">
-              <label htmlFor="slider-font-size" className="text-[rgba(235,235,245,0.65)]">
+              <label htmlFor="slider-font-size" className="text-[var(--text-secondary)]">
                 اندازه متن
               </label>
-              <span dir="ltr" className="font-mono-tabular text-[11px] text-[#F5F5F7]">
+              <span dir="ltr" className="font-mono-tabular text-[11px] font-medium text-[var(--text-primary)]">
                 {style.fontSize}px
               </span>
             </div>
@@ -178,17 +177,17 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
               step={2}
               value={style.fontSize}
               onChange={(e) => onChangeStyle({ fontSize: Number(e.target.value) })}
-              className="glass-slider w-full"
+              className="sonic-slider w-full"
             />
           </div>
 
           {/* Height from Bottom Slider */}
-          <div className="space-y-1.5 px-1">
+          <div className="space-y-1.5 px-0.5">
             <div className="flex items-center justify-between text-[11px]">
-              <label htmlFor="slider-bottom-offset" className="text-[rgba(235,235,245,0.65)]">
+              <label htmlFor="slider-bottom-offset" className="text-[var(--text-secondary)]">
                 ارتفاع از پایین
               </label>
-              <span dir="ltr" className="font-mono-tabular text-[11px] text-[#F5F5F7]">
+              <span dir="ltr" className="font-mono-tabular text-[11px] font-medium text-[var(--text-primary)]">
                 {100 - style.verticalPosition}%
               </span>
             </div>
@@ -202,33 +201,34 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
               onChange={(e) =>
                 onChangeStyle({ verticalPosition: 100 - Number(e.target.value) })
               }
-              className="glass-slider w-full"
+              className="sonic-slider w-full"
             />
           </div>
 
-          {/* 5 Curated Active Highlight Color Circles */}
-          <div className="space-y-1.5 px-1">
-            <span className="block text-[11px] text-[rgba(235,235,245,0.65)]">
+          {/* 5 Token-Backed Active Highlight Color Circles */}
+          <div className="space-y-1.5 px-0.5">
+            <span className="block text-[11px] text-[var(--text-secondary)]">
               رنگ کلمه فعال
             </span>
             <div className="flex items-center justify-between gap-2 pt-0.5">
-              {CURATED_SWATCHES.map((swatch) => {
-                const selected = style.activeColor.toLowerCase() === swatch.hex.toLowerCase();
+              {CAPTION_SWATCHES.map((swatch) => {
+                const selected =
+                  style.activeColor.toLowerCase() === swatch.canvasHex.toLowerCase();
                 return (
                   <button
-                    key={swatch.hex}
+                    key={swatch.id}
                     type="button"
                     aria-label={`انتخاب رنگ ${swatch.label}`}
                     aria-pressed={selected}
                     onClick={() =>
-                      onChangeStyle({ activeColor: swatch.hex, boxColor: swatch.hex })
+                      onChangeStyle({ activeColor: swatch.canvasHex, boxColor: swatch.canvasHex })
                     }
-                    className={`h-6 w-6 rounded-full transition-transform ${
+                    className={`h-6 w-6 rounded-[var(--radius-pill)] transition-transform duration-[var(--motion-instant)] ease-[var(--ease-snappy)] ${
                       selected
-                        ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#12151E]'
-                        : 'opacity-80 hover:opacity-100 hover:scale-105'
+                        ? 'scale-110 ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--bg-surface)]'
+                        : 'opacity-85 hover:opacity-100 hover:scale-105'
                     }`}
-                    style={{ backgroundColor: swatch.hex }}
+                    style={{ backgroundColor: swatch.cssVar }}
                   />
                 );
               })}
@@ -237,14 +237,14 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
         </div>
 
         {/* 3. Simple Output Options */}
-        <div className="space-y-3 border-t border-white/[0.08] pt-3.5">
-          <span className="block px-1 text-[11px] font-medium text-[rgba(235,235,245,0.58)]">
+        <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3.5">
+          <span className="block px-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
             گزینه‌های خروجی
           </span>
 
           {/* Vocal Separation Toggle Switch */}
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] text-[rgba(235,235,245,0.82)]">
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-[11px] font-medium text-[var(--text-primary)]">
               جداسازی موزیک پس‌زمینه
             </span>
             <button
@@ -255,12 +255,14 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
               onClick={() =>
                 onChangePipeline({ useVocalSeparation: !pipelineConfig.useVocalSeparation })
               }
-              className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full transition-colors duration-200 ${
-                pipelineConfig.useVocalSeparation ? 'bg-[#0A84FF]' : 'bg-white/[0.15]'
+              className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-[var(--radius-pill)] border border-[var(--border-subtle)] ${
+                pipelineConfig.useVocalSeparation
+                  ? 'bg-[var(--accent-primary)]'
+                  : 'bg-[var(--bg-hover)]'
               }`}
             >
               <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200 ${
+                className={`inline-block h-4 w-4 rounded-[var(--radius-pill)] bg-[var(--text-on-accent)] shadow-[var(--shadow-control)] transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
                   pipelineConfig.useVocalSeparation ? '-translate-x-5' : '-translate-x-1'
                 }`}
               />
@@ -271,16 +273,16 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
           <div
             role="group"
             aria-label="روش رندر ویدیو"
-            className="grid grid-cols-2 rounded-full bg-white/[0.05] p-0.5 border border-white/[0.08]"
+            className="grid grid-cols-2 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5"
           >
             <button
               type="button"
               aria-pressed={pipelineConfig.renderEngine === 'remotion-nvenc'}
               onClick={() => onChangePipeline({ renderEngine: 'remotion-nvenc' })}
-              className={`whitespace-nowrap rounded-full py-1.5 text-[10.5px] font-medium transition-all ${
+              className={`whitespace-nowrap rounded-[var(--radius-pill)] py-1.5 text-[10.5px] font-medium transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
                 pipelineConfig.renderEngine === 'remotion-nvenc'
-                  ? 'liquid-pill-active text-[#F5F5F7]'
-                  : 'text-[rgba(235,235,245,0.55)] hover:text-[#F5F5F7]'
+                  ? 'sonic-segment-active'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               استودیویی (Remotion)
@@ -289,10 +291,10 @@ export const StyleInspector: React.FC<StyleInspectorProps> = ({
               type="button"
               aria-pressed={pipelineConfig.renderEngine === 'ffmpeg-libass'}
               onClick={() => onChangePipeline({ renderEngine: 'ffmpeg-libass' })}
-              className={`whitespace-nowrap rounded-full py-1.5 text-[10.5px] font-medium transition-all ${
+              className={`whitespace-nowrap rounded-[var(--radius-pill)] py-1.5 text-[10.5px] font-medium transition-transform duration-[var(--motion-fast)] ease-[var(--ease-snappy)] ${
                 pipelineConfig.renderEngine === 'ffmpeg-libass'
-                  ? 'liquid-pill-active text-[#F5F5F7]'
-                  : 'text-[rgba(235,235,245,0.55)] hover:text-[#F5F5F7]'
+                  ? 'sonic-segment-active'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               سریع (FFmpeg)

@@ -20,6 +20,11 @@ import {
   parseSRTToWords,
 } from './utils/captionChunker';
 import { extractAudio16kWavFromFile } from './utils/audioExtractor';
+import { useTheme } from './utils/theme';
+import {
+  computeWaveformPeaksFromWords,
+  extractWaveformPeaksFromFile,
+} from './utils/waveform';
 import { TopNav, type StudioStepId } from './components/TopNav';
 import { VideoStage } from './components/VideoStage';
 import { StyleInspector } from './components/StyleInspector';
@@ -31,6 +36,7 @@ import { apiFetch } from './utils/apiClient';
 
 const STORAGE_PROJECT_KEY = 'kinetic_persian_studio_project_v1';
 const STORAGE_PIPELINE_KEY = 'kinetic_persian_studio_pipeline_v1';
+const MAX_UNDO_HISTORY = 30;
 
 function loadInitialProject(): ProjectState {
   try {
@@ -57,9 +63,12 @@ function loadInitialPipeline(): PipelineConfig {
 }
 
 export default function App() {
+  const { preference: themePreference, setPreference: setThemePreference } = useTheme();
+
   const [activeStep, setActiveStep] = useState<StudioStepId>('transcript');
   const [showEmptyDropCard, setShowEmptyDropCard] = useState(false);
   const [project, setProject] = useState<ProjectState>(loadInitialProject);
+  const [wordHistory, setWordHistory] = useState<WordToken[][]>([]);
   const [pipelineConfig, setPipelineConfig] = useState<PipelineConfig>(loadInitialPipeline);
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -76,6 +85,7 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [audioPeaks, setAudioPeaks] = useState<number[] | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const filePickerRef = useRef<HTMLInputElement | null>(null);
 
@@ -150,6 +160,21 @@ export default function App() {
     [pages, project.style.maxCharsPerPage, project.words]
   );
 
+  const waveformPeaks = useMemo(() => {
+    if (audioPeaks && audioPeaks.length > 0) return audioPeaks;
+    return computeWaveformPeaksFromWords(project.words, project.durationMs, 56);
+  }, [audioPeaks, project.durationMs, project.words]);
+
+  const handleUndoWords = useCallback(() => {
+    setWordHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const previousWords = prev[prev.length - 1];
+      setProject((proj) => ({ ...proj, words: previousWords }));
+      setRealignError(null);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
   // Playback loop (uploaded <video> or demo clock)
   useEffect(() => {
     if (!isPlaying) return;
@@ -191,19 +216,27 @@ export default function App() {
     };
   }, [isPlaying, project.durationMs, videoUrl]);
 
-  // Space to play/pause when not typing
+  // Global Studio Shortcuts: Space (Play/Pause) & Ctrl+Z (Undo word edits)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (exportOpen || settingsOpen || setupWizardOpen) return;
       const target = e.target as HTMLElement | null;
-      if (
+      const isEditingInput =
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT')
-      ) {
+          target.tagName === 'SELECT');
+
+      if (!isEditingInput && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        if (wordHistory.length > 0) {
+          e.preventDefault();
+          handleUndoWords();
+        }
         return;
       }
+
+      if (isEditingInput) return;
+
       if (e.code === 'Space') {
         e.preventDefault();
         setIsPlaying((p) => !p);
@@ -211,7 +244,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [exportOpen, settingsOpen, setupWizardOpen]);
+  }, [exportOpen, handleUndoWords, settingsOpen, setupWizardOpen, wordHistory.length]);
 
   const handleSeek = useCallback(
     (ms: number) => {
@@ -232,10 +265,13 @@ export default function App() {
   }, []);
 
   const handleUpdateWord = useCallback((id: string, patch: Partial<WordToken>) => {
-    setProject((prev) => ({
-      ...prev,
-      words: prev.words.map((w) => (w.id === id ? { ...w, ...patch } : w)),
-    }));
+    setProject((prev) => {
+      setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
+      return {
+        ...prev,
+        words: prev.words.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+      };
+    });
     setHasManualEdits(true);
     setRealignError(null);
   }, []);
@@ -250,6 +286,9 @@ export default function App() {
     setProject((prev) => {
       const { words, report } = normalizeWordTokens(prev.words);
       computedReport = report;
+      if (report.wordsChanged > 0) {
+        setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
+      }
       return {
         ...prev,
         words,
@@ -282,7 +321,6 @@ export default function App() {
           setLastNormReport(report);
         }
       } else {
-        // Offline local fallback: re-normalize & lock monotonic timestamps locally
         setProject((prev) => {
           const { words: cleanWords, report } = normalizeWordTokens(prev.words);
           setLastNormReport(report);
@@ -302,12 +340,17 @@ export default function App() {
     setIsPlaying(false);
     setShowEmptyDropCard(false);
     setVideoFile(file);
+    setAudioPeaks(null);
     const nextUrl = URL.createObjectURL(file);
     setVideoUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return nextUrl;
     });
     setCurrentTimeMs(0);
+
+    extractWaveformPeaksFromFile(file, 56).then((peaks) => {
+      if (peaks) setAudioPeaks(peaks);
+    });
 
     try {
       const extracted = await extractAudio16kWavFromFile(file);
@@ -365,12 +408,15 @@ export default function App() {
       }
 
       const { words: normalized, report } = normalizeWordTokens(data.words);
-      setProject((prev) => ({
-        ...prev,
-        durationMs: Math.max(extracted.durationMs, normalized[normalized.length - 1].endMs + 400),
-        words: normalized,
-        lastNormalizedAt: new Date().toISOString(),
-      }));
+      setProject((prev) => {
+        setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
+        return {
+          ...prev,
+          durationMs: Math.max(extracted.durationMs, normalized[normalized.length - 1].endMs + 400),
+          words: normalized,
+          lastNormalizedAt: new Date().toISOString(),
+        };
+      });
       setLastNormReport(report);
       setHasManualEdits(false);
       setCurrentTimeMs(normalized[0].startMs);
@@ -434,11 +480,14 @@ export default function App() {
       }
 
       const totalMs = Math.max(3000, importedWords[importedWords.length - 1].endMs + 500);
-      setProject((prev) => ({
-        ...prev,
-        words: importedWords,
-        durationMs: Math.max(prev.durationMs, totalMs),
-      }));
+      setProject((prev) => {
+        setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
+        return {
+          ...prev,
+          words: importedWords,
+          durationMs: Math.max(prev.durationMs, totalMs),
+        };
+      });
       setCurrentTimeMs(importedWords[0].startMs);
     } catch (err) {
       setExtractError(err instanceof Error ? err.message : 'خطا در خواندن فایل زیرنویس');
@@ -448,6 +497,8 @@ export default function App() {
   const handleResetDemo = useCallback(() => {
     setIsPlaying(false);
     setProject(DEMO_PROJECT);
+    setWordHistory([]);
+    setAudioPeaks(null);
     setVideoUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -480,17 +531,7 @@ export default function App() {
     : undefined;
 
   return (
-    <div className="relative flex min-h-screen lg:h-screen lg:overflow-hidden flex-col bg-[#07080C] text-[#F5F5F7] p-3 gap-3">
-      {/* Subtle Ambient Light Fields for Authentic Liquid Glass Refraction */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 overflow-hidden"
-      >
-        <div className="absolute -top-32 right-[12%] h-[420px] w-[420px] rounded-full bg-[#0A84FF] opacity-[0.12] blur-[130px]" />
-        <div className="absolute bottom-[-120px] left-[18%] h-[460px] w-[460px] rounded-full bg-[#4B5E94] opacity-[0.14] blur-[140px]" />
-        <div className="absolute top-[38%] left-[46%] h-[320px] w-[320px] rounded-full bg-[#1D4E89] opacity-[0.10] blur-[130px]" />
-      </div>
-
+    <div className="flex min-h-screen lg:h-screen lg:overflow-hidden flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] p-3 gap-3">
       {/* Hidden Global Media/Captions Picker */}
       <input
         ref={filePickerRef}
@@ -511,12 +552,14 @@ export default function App() {
         }}
       />
 
-      {/* Section 1: Floating 52px Liquid Glass Header */}
+      {/* Section 1: 52px Astryx-Clean Studio Header */}
       <TopNav
         activeStep={activeStep}
         onSelectStep={handleSelectStep}
         fileName={videoFile?.name ?? project.title}
         onPickVideo={() => filePickerRef.current?.click()}
+        themePreference={themePreference}
+        onChangeTheme={setThemePreference}
         preflight={preflight}
         isLoadingPreflight={isLoadingPreflight}
         onRefreshPreflight={fetchPreflight}
@@ -528,9 +571,9 @@ export default function App() {
         onOpenExport={() => setExportOpen(true)}
       />
 
-      {/* Floating 3-Column Studio Workspace (RTL: Right Transcript | Center Hero Video | Left Inspector) */}
-      <main className="relative z-10 flex flex-1 min-h-0 flex-col lg:flex-row gap-3">
-        {/* Right Column (RTL): QA Gate Transcript Panel (~356px) */}
+      {/* 3-Column Studio Workspace (RTL: Right Transcript | Center Acoustic Video Stage | Left Inspector) */}
+      <main className="flex flex-1 min-h-0 flex-col lg:flex-row gap-3">
+        {/* Right Column (RTL): Inline Transcript QA Panel */}
         <div
           className={`min-h-0 lg:block lg:w-[356px] lg:shrink-0 ${
             activeStep === 'transcript' ? 'block flex-1 lg:flex-none' : 'hidden'
@@ -543,6 +586,8 @@ export default function App() {
             currentTimeMs={currentTimeMs}
             onSeek={handleSeek}
             onUpdateWord={handleUpdateWord}
+            canUndo={wordHistory.length > 0}
+            onUndo={handleUndoWords}
             onRunLocalNormalize={handleRunLocalNormalize}
             onRunRealign={handleRunRealign}
             isRealigning={isRealigning}
@@ -552,7 +597,7 @@ export default function App() {
           />
         </div>
 
-        {/* Center Column: Spacious Hero Video Stage (50%–55% width) */}
+        {/* Center Column: Constant-Dark Acoustic Video Stage */}
         <div
           className={`min-h-0 min-w-0 lg:flex lg:flex-1 ${
             activeStep === 'video' ? 'flex flex-1' : 'hidden lg:flex'
@@ -565,6 +610,7 @@ export default function App() {
             }
             style={project.style}
             pages={pages}
+            waveformPeaks={waveformPeaks}
             currentTimeMs={currentTimeMs}
             durationMs={project.durationMs}
             isPlaying={isPlaying}
@@ -586,7 +632,7 @@ export default function App() {
           />
         </div>
 
-        {/* Left Column (RTL): Final Cut Style & Motion Inspector (~300px) */}
+        {/* Left Column (RTL): Minimal Style & Motion Inspector */}
         <div
           className={`min-h-0 lg:block lg:w-[300px] lg:shrink-0 ${
             activeStep === 'style' ? 'block flex-1 lg:flex-none' : 'hidden'
@@ -603,7 +649,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* Advanced Settings Sheet (Progressive Disclosure via Gear Icon) */}
+      {/* Advanced Settings Sheet */}
       <SettingsSheet
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
@@ -615,7 +661,7 @@ export default function App() {
         onResetDemo={handleResetDemo}
       />
 
-      {/* Section 5: Clean Progress & Export Glass Sheet */}
+      {/* Export Sheet */}
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}
@@ -633,7 +679,8 @@ export default function App() {
         }
         onRenderStateChange={setIsExportRendering}
       />
-      {/* Section 6: Liquid Glass Auto-Setup & 5-Gate Self-Test Wizard */}
+
+      {/* Auto-Setup & 5-Gate Self-Test Wizard */}
       <SetupWizardModal
         open={setupWizardOpen}
         onClose={() => setSetupWizardOpen(false)}
