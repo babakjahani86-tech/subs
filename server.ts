@@ -47,11 +47,19 @@ import {
   fontIdParamSchema,
   jobIdParamSchema,
   localRenderBodySchema,
+  localSaveTextFileBodySchema,
   localTranscribeBodySchema,
   normalizePersianBodySchema,
   provisionPlanBodySchema,
   transcribeBodySchema,
 } from './src/server/schemas.ts';
+import {
+  buildSafeContentDisposition,
+  listSavedOutputSubfolders,
+  resolveDefaultOutputRoot,
+  resolveSafeOutputDirectory,
+  resolveUniqueOutputFile,
+} from './src/server/exportDestination.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -150,6 +158,24 @@ function findStreamedUploadPath(uploadId: string): string | null {
   const match = fs.readdirSync(UPLOADS_ROOT).find((name) => name.startsWith(`${uploadId}.`));
   if (!match) return null;
   return resolveConfinedPath(UPLOADS_ROOT, match);
+}
+
+/**
+ * Moves a rendered file cleanly into its destination folder, falling back to
+ * copy + unlink when crossing drives (e.g. C:\AppData -> D:\Videos on Windows 11).
+ */
+function moveFileCrossDevice(srcPath: string, destPath: string): void {
+  try {
+    fs.renameSync(srcPath, destPath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'EXDEV' || code === 'EPERM' || code === 'EACCES') {
+      fs.copyFileSync(srcPath, destPath);
+      fs.rmSync(srcPath, { force: true });
+      return;
+    }
+    throw err;
+  }
 }
 
 export async function startKineticServer(): Promise<{
@@ -663,8 +689,75 @@ export async function startKineticServer(): Promise<{
     }
   });
 
+  const outputRootCtx = {
+    userDataRoot: USER_DATA_ROOT,
+    appRoot: APP_ROOT,
+    isDesktop,
+  };
+  const savedJobExports = new Map<string, { filePath: string; fileName: string }>();
+
+  const rememberSavedExport = (jobId: string, filePath: string, fileName: string) => {
+    savedJobExports.set(jobId, { filePath, fileName });
+    if (savedJobExports.size > 100) {
+      const oldestKey = savedJobExports.keys().next().value;
+      if (oldestKey) savedJobExports.delete(oldestKey);
+    }
+  };
+
+  /**
+   * Returns the principled default save folder and existing organized subfolders.
+   */
+  app.get('/api/local/export-destination', (_req, res) => {
+    try {
+      const defaultOutputRoot = resolveDefaultOutputRoot(outputRootCtx);
+      fs.mkdirSync(defaultOutputRoot, { recursive: true });
+      return res.json({
+        defaultOutputRoot,
+        existingSubfolders: listSavedOutputSubfolders(defaultOutputRoot),
+        isDesktop,
+        platform: process.platform,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'خطا در خواندن مسیر خروجی';
+      return res.status(500).json({ error: message });
+    }
+  });
+
+  /**
+   * Saves a subtitle sidecar file (SRT / ASS / captions.json) directly into the chosen folder.
+   */
+  app.post('/api/local/save-file', (req, res) => {
+    const parsedBody = localSaveTextFileBodySchema.safeParse(req.body ?? {});
+    if (!parsedBody.success) {
+      return res.status(400).json({ error: 'اطلاعات ذخیره فایل زیرنویس نامعتبر است.' });
+    }
+    try {
+      const { filename, format, content, outputDir, outputSubfolder, conflictPolicy } =
+        parsedBody.data;
+      const dest = resolveSafeOutputDirectory({
+        ctx: outputRootCtx,
+        requestedDir: outputDir,
+        subfolder: outputSubfolder,
+      });
+      fs.mkdirSync(dest.targetDir, { recursive: true });
+      const unique = resolveUniqueOutputFile(dest.targetDir, filename, format, conflictPolicy);
+      fs.writeFileSync(unique.filePath, content, 'utf8');
+      return res.status(201).json({
+        ok: true,
+        fileName: unique.fileName,
+        filePath: unique.filePath,
+        savedFolder: dest.targetDir,
+        renamedFromCollision: unique.renamedFromCollision,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'خطا در ذخیره فایل زیرنویس';
+      return res.status(400).json({ error: message });
+    }
+  });
+
   /**
    * Real Server-Side Video Render Endpoint (FFmpeg libass + fontsdir OR Remotion NVENC + custom fonts).
+   * Saves the final video directly to the user's chosen destination folder & sanitized filename.
    */
   app.post('/api/local/render', async (req, res) => {
     const parsedBody = localRenderBodySchema.safeParse(req.body ?? {});
@@ -680,6 +773,7 @@ export async function startKineticServer(): Promise<{
       const {
         engine,
         assContent,
+        srtContent,
         remotionCaptionsJson,
         styleConfig,
         aspectRatio,
@@ -689,7 +783,26 @@ export async function startKineticServer(): Promise<{
         uploadId,
         videoExt,
         concurrency,
+        outputFilename,
+        outputDir,
+        outputSubfolder,
+        conflictPolicy,
+        includeSubtitles,
       } = parsedBody.data;
+
+      // Fast-fail validation of save directory BEFORE invoking FFmpeg/Remotion
+      let safeDestination;
+      try {
+        safeDestination = resolveSafeOutputDirectory({
+          ctx: outputRootCtx,
+          requestedDir: outputDir,
+          subfolder: outputSubfolder,
+        });
+      } catch (dirErr) {
+        return res.status(400).json({
+          error: dirErr instanceof Error ? dirErr.message : 'مسیر پوشه ذخیره معتبر نیست.',
+        });
+      }
 
       const preflight = probeLocalEnvironment(APP_ROOT);
       fs.mkdirSync(jobDir, { recursive: true });
@@ -698,21 +811,18 @@ export async function startKineticServer(): Promise<{
       if (uploadId) {
         const streamed = findStreamedUploadPath(uploadId);
         if (!streamed) {
-          fs.rmSync(jobDir, { recursive: true, force: true });
           return res.status(404).json({ error: 'فایل ویدیوی استریم‌شده پیدا نشد.' });
         }
         consumedStreamedUpload = streamed;
         inputVideoPath = streamed;
         const probe = await verifyMediaWithFfprobe(inputVideoPath, resolveFfprobeBinary(APP_ROOT));
         if (!probe.valid || !probe.hasVideo) {
-          fs.rmSync(jobDir, { recursive: true, force: true });
           return res
             .status(400)
             .json({ error: probe.error || 'فایل ویدیویی استریم‌شده معتبر نیست.' });
         }
       } else if (videoBase64) {
         if (!isAllowedMediaExtension(videoExt, 'video')) {
-          fs.rmSync(jobDir, { recursive: true, force: true });
           return res.status(400).json({ error: 'پسوند ویدیو ورودی مجاز نیست.' });
         }
         const cleanExt = videoExt.replace(/^\./, '').toLowerCase();
@@ -722,26 +832,23 @@ export async function startKineticServer(): Promise<{
         // Mandatory ffprobe validation before FFmpeg/Remotion processing
         const probe = await verifyMediaWithFfprobe(inputVideoPath, resolveFfprobeBinary(APP_ROOT));
         if (!probe.valid || !probe.hasVideo) {
-          fs.rmSync(jobDir, { recursive: true, force: true });
           return res
             .status(400)
             .json({ error: probe.error || 'فایل ویدیویی ارسال‌شده معتبر نیست.' });
         }
       }
 
-      const outputMp4Path = resolveConfinedPath(jobDir, 'output.mp4');
+      const tempMp4Path = resolveConfinedPath(jobDir, 'render-tmp.mp4');
       let encoderUsed = 'libx264';
 
       if (engine === 'remotion-nvenc') {
         if (!preflight.motionStudio.remotionInstalled) {
-          fs.rmSync(jobDir, { recursive: true, force: true });
           return res.status(503).json({
             error:
               'وابستگی‌های motion-studio (Remotion) نصب نشده‌اند. داخل پوشه motion-studio دستور pnpm install را اجرا کنید یا از موتور سریع FFmpeg استفاده نمایید.',
           });
         }
         if (!remotionCaptionsJson) {
-          fs.rmSync(jobDir, { recursive: true, force: true });
           return res
             .status(400)
             .json({ error: 'فایل JSON زیرنویس برای رندر Remotion ارسال نشده است.' });
@@ -764,7 +871,7 @@ export async function startKineticServer(): Promise<{
           videoPath: inputVideoPath,
           captionsJsonPath: captionsPath,
           styleJsonPath: stylePath,
-          outputMp4Path,
+          outputMp4Path: tempMp4Path,
           composition,
           concurrency,
           fontsDir: USER_FONTS_DIR,
@@ -772,13 +879,11 @@ export async function startKineticServer(): Promise<{
         encoderUsed = preflight.ffmpeg.hasNvenc ? 'Remotion + h264_nvenc' : 'Remotion + h264';
       } else {
         if (!preflight.ffmpeg.available || !preflight.ffmpeg.hasLibass) {
-          fs.rmSync(jobDir, { recursive: true, force: true });
           return res.status(503).json({
             error: 'FFmpeg با پشتیبانی libass روی این سرور نصب نیست.',
           });
         }
         if (!assContent) {
-          fs.rmSync(jobDir, { recursive: true, force: true });
           return res.status(400).json({ error: 'محتوای زیرنویس ASS ارسال نشده است.' });
         }
 
@@ -796,7 +901,7 @@ export async function startKineticServer(): Promise<{
         const ffArgs = buildFfmpegAssRenderArgs({
           inputVideoPath,
           assSubtitlePath: assPath,
-          outputMp4Path,
+          outputMp4Path: tempMp4Path,
           width: dims.width,
           height: dims.height,
           fps,
@@ -811,22 +916,61 @@ export async function startKineticServer(): Promise<{
           : 'FFmpeg libass + libx264 (CPU)';
       }
 
-      const stat = fs.statSync(outputMp4Path);
+      // Move completed video cleanly into the chosen destination folder with collision-safe naming
+      fs.mkdirSync(safeDestination.targetDir, { recursive: true });
+      const finalOut = resolveUniqueOutputFile(
+        safeDestination.targetDir,
+        outputFilename || 'kinetic-video',
+        'mp4',
+        conflictPolicy
+      );
+      moveFileCrossDevice(tempMp4Path, finalOut.filePath);
+      rememberSavedExport(jobId, finalOut.filePath, finalOut.fileName);
+
+      // Optional sidecar subtitle files saved alongside the rendered video with matching base name
+      const savedSubtitles: string[] = [];
+      if (includeSubtitles) {
+        const matchedBase = finalOut.fileName.replace(/\.mp4$/i, '');
+        if (srtContent && srtContent.trim()) {
+          const srtTarget = resolveConfinedPath(safeDestination.targetDir, `${matchedBase}.srt`);
+          fs.writeFileSync(srtTarget, srtContent, 'utf8');
+          savedSubtitles.push(`${matchedBase}.srt`);
+        }
+        if (assContent && assContent.trim()) {
+          const assTarget = resolveConfinedPath(safeDestination.targetDir, `${matchedBase}.ass`);
+          fs.writeFileSync(assTarget, assContent, 'utf8');
+          savedSubtitles.push(`${matchedBase}.ass`);
+        }
+        if (remotionCaptionsJson && remotionCaptionsJson.trim()) {
+          const jsonTarget = resolveConfinedPath(
+            safeDestination.targetDir,
+            `${matchedBase}.captions.json`
+          );
+          fs.writeFileSync(jsonTarget, remotionCaptionsJson, 'utf8');
+          savedSubtitles.push(`${matchedBase}.captions.json`);
+        }
+      }
+
+      const stat = fs.statSync(finalOut.filePath);
       return res.json({
         jobId,
         engine,
         encoderUsed,
         downloadUrl: `/api/local/jobs/${jobId}/output.mp4`,
-        outputFilePath: path.relative(APP_ROOT, outputMp4Path),
+        outputFilePath: finalOut.filePath,
+        savedFileName: finalOut.fileName,
+        savedFolder: safeDestination.targetDir,
+        renamedFromCollision: finalOut.renamedFromCollision,
+        savedSubtitles,
         sizeBytes: stat.size,
         durationMs,
       });
     } catch (err) {
-      fs.rmSync(jobDir, { recursive: true, force: true });
       const message = err instanceof Error ? err.message : 'خطا در رندر سرور-ساید';
       console.error('[POST /api/local/render]', err);
       return res.status(500).json({ error: `خطا در رندر ویدیو روی سرور: ${message}` });
     } finally {
+      fs.rmSync(jobDir, { recursive: true, force: true });
       if (consumedStreamedUpload && fs.existsSync(consumedStreamedUpload)) {
         fs.rmSync(consumedStreamedUpload, { force: true });
       }
@@ -840,12 +984,17 @@ export async function startKineticServer(): Promise<{
     }
     const { jobId } = parsedParams.data;
     try {
-      const targetFile = resolveConfinedPath(JOBS_ROOT, path.join(jobId, 'output.mp4'));
+      const tracked = savedJobExports.get(jobId);
+      const targetFile = tracked
+        ? tracked.filePath
+        : resolveConfinedPath(JOBS_ROOT, path.join(jobId, 'output.mp4'));
+      const downloadFileName = tracked ? tracked.fileName : `kinetic-${jobId}.mp4`;
+
       if (!fs.existsSync(targetFile)) {
         return res.status(404).json({ error: 'فایل خروجی پیدا نشد.' });
       }
       res.setHeader('Content-Type', 'video/mp4');
-      res.setHeader('Content-Disposition', `attachment; filename="kinetic-${jobId}.mp4"`);
+      res.setHeader('Content-Disposition', buildSafeContentDisposition(downloadFileName));
       return fs.createReadStream(targetFile).pipe(res);
     } catch {
       return res.status(403).json({ error: 'مسیر فایل نامعتبر است.' });

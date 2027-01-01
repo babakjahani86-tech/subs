@@ -66,6 +66,7 @@ export const normalizePersianBodySchema = z.object({
 export const localRenderBodySchema = z.object({
   engine: z.enum(['ffmpeg-libass', 'remotion-nvenc']).optional().default('ffmpeg-libass'),
   assContent: z.string().max(2_000_000).optional(),
+  srtContent: z.string().max(2_000_000).optional(),
   remotionCaptionsJson: z.string().max(4_000_000).optional(),
   styleConfig: styleConfigSchema.optional(),
   aspectRatio: z.enum(['9:16', '1:1', '16:9']).optional().default('9:16'),
@@ -75,6 +76,20 @@ export const localRenderBodySchema = z.object({
   uploadId: z.string().regex(/^upl_[a-f0-9]{16}$/).optional(),
   videoExt: z.string().min(1).max(10).optional().default('mp4'),
   concurrency: z.number().int().min(1).max(4).optional().default(2),
+  outputFilename: z.string().max(120).optional(),
+  outputDir: z.string().max(320).optional(),
+  outputSubfolder: z.string().max(160).optional(),
+  conflictPolicy: z.enum(['rename', 'overwrite']).optional().default('rename'),
+  includeSubtitles: z.boolean().optional().default(false),
+});
+
+export const localSaveTextFileBodySchema = z.object({
+  filename: z.string().min(1).max(120),
+  format: z.enum(['srt', 'ass', 'captions.json']),
+  content: z.string().min(1).max(4_000_000),
+  outputDir: z.string().max(320).optional(),
+  outputSubfolder: z.string().max(160).optional(),
+  conflictPolicy: z.enum(['rename', 'overwrite']).optional().default('rename'),
 });
 
 export const provisionPlanBodySchema = z.object({

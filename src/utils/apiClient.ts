@@ -12,6 +12,8 @@ declare global {
       getApiToken: () => string;
       getAppVersion: () => string;
       openExternalSafe: (url: string) => Promise<boolean>;
+      selectOutputDirectory?: (defaultPath?: string) => Promise<{ canceled: boolean; path: string }>;
+      revealInFolder?: (targetPath: string) => Promise<boolean>;
     };
   }
 }

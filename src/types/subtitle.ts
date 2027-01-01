@@ -209,8 +209,19 @@ export interface ServerRenderResult {
   encoderUsed: string;
   downloadUrl: string;
   outputFilePath: string;
+  savedFileName: string;
+  savedFolder: string;
+  renamedFromCollision?: boolean;
+  savedSubtitles?: string[];
   sizeBytes: number;
   durationMs: number;
+}
+
+export interface ExportDestinationInfo {
+  defaultOutputRoot: string;
+  existingSubfolders: string[];
+  isDesktop: boolean;
+  platform: string;
 }
 
 export interface RuntimeToolItem {

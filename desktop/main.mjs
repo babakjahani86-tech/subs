@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
 import { resolveDesktopPaths } from './paths.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -199,6 +199,53 @@ function registerSafeIpcHandlers() {
       const host = parsed.hostname.toLowerCase();
       if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return false;
       await shell.openExternal(parsed.toString());
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  ipcMain.handle('kinetic:select-output-dir', async (event, defaultPath) => {
+    const senderUrl = event.senderFrame?.url || '';
+    if (!activeOrigin || !senderUrl.startsWith(activeOrigin)) {
+      return { canceled: true, path: '' };
+    }
+    const safeDefault =
+      typeof defaultPath === 'string' && defaultPath.trim() && fs.existsSync(defaultPath.trim())
+        ? defaultPath.trim()
+        : DESKTOP_PATHS.outputDir;
+
+    const result = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: 'انتخاب پوشه ذخیره خروجی',
+      defaultPath: safeDefault,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePaths?.length) {
+      return { canceled: true, path: '' };
+    }
+    return { canceled: false, path: result.filePaths[0] };
+  });
+
+  ipcMain.handle('kinetic:reveal-in-folder', async (event, targetPath) => {
+    const senderUrl = event.senderFrame?.url || '';
+    if (!activeOrigin || !senderUrl.startsWith(activeOrigin)) return false;
+    if (typeof targetPath !== 'string' || !targetPath.trim() || targetPath.includes('\0')) {
+      return false;
+    }
+    try {
+      const resolved = path.resolve(targetPath.trim());
+      if (!fs.existsSync(resolved)) return false;
+      const realTarget = fs.realpathSync(resolved);
+      const stat = fs.statSync(realTarget);
+      if (stat.isDirectory()) {
+        await shell.openPath(realTarget);
+        return true;
+      }
+      const ext = path.extname(realTarget).toLowerCase();
+      if (!['.mp4', '.mov', '.srt', '.ass', '.json'].includes(ext)) {
+        return false;
+      }
+      shell.showItemInFolder(realTarget);
       return true;
     } catch {
       return false;

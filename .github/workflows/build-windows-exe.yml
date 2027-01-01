@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-windows-exe:
@@ -43,11 +43,36 @@ jobs:
       - name: Verify NSIS availability on Windows runner
         shell: pwsh
         run: |
-          if (Get-Command makensis -ErrorAction SilentlyContinue) {
-            Write-Host "NSIS already available: $((Get-Command makensis).Source)"
+          $nsisCandidates = @(
+            "C:\Program Files (x86)\NSIS\makensis.exe",
+            "C:\Program Files\NSIS\makensis.exe"
+          )
+          $found = Get-Command makensis -ErrorAction SilentlyContinue
+          if ($found) {
+            Write-Host "NSIS already in PATH: $($found.Source)"
           } else {
-            Write-Host "Installing NSIS via Chocolatey..."
-            choco install nsis -y --no-progress
+            $localExe = $nsisCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if ($localExe) {
+              $nsisDir = Split-Path -Parent $localExe
+              Add-Content -Path $env:GITHUB_PATH -Value $nsisDir
+              Write-Host "Pre-installed NSIS detected and added to PATH: $localExe"
+            } else {
+              Write-Host "System makensis not found; electron-builder will use its bundled NSIS toolchain."
+            }
+          }
+
+      - name: Ensure FFmpeg (libass) is available for 12-stage Self-Audit
+        shell: pwsh
+        run: |
+          if (Get-Command ffmpeg -ErrorAction SilentlyContinue) {
+            Write-Host "FFmpeg already available: $((Get-Command ffmpeg).Source)"
+          } else {
+            Write-Host "Installing FFmpeg via Chocolatey for Stage 4 & Stage 6 self-audit..."
+            choco install ffmpeg -y --no-progress
+            $chocoBin = "C:\ProgramData\chocolatey\bin"
+            if (Test-Path $chocoBin) {
+              Add-Content -Path $env:GITHUB_PATH -Value $chocoBin
+            }
           }
 
       - name: Install root and desktop dependencies (reproducible npm ci)

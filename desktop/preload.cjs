@@ -11,5 +11,8 @@ contextBridge.exposeInMainWorld(
     getApiToken: () => ipcRenderer.sendSync('kinetic:get-token') || '',
     getAppVersion: () => ipcRenderer.sendSync('kinetic:get-version') || '1.0.0',
     openExternalSafe: (url) => ipcRenderer.invoke('kinetic:open-external', url),
+    selectOutputDirectory: (defaultPath) =>
+      ipcRenderer.invoke('kinetic:select-output-dir', defaultPath),
+    revealInFolder: (targetPath) => ipcRenderer.invoke('kinetic:reveal-in-folder', targetPath),
   })
 );
