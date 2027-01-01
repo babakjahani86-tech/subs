@@ -169,10 +169,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const assText = useMemo(() => {
     const res =
       aspectRatio === '9:16'
-        ? { width: 720, height: 1280 }
+        ? { width: 1080, height: 1920 }
         : aspectRatio === '1:1'
-        ? { width: 720, height: 720 }
-        : { width: 1280, height: 720 };
+        ? { width: 1080, height: 1080 }
+        : { width: 1920, height: 1080 };
     return exportASS(pages, style, res);
   }, [aspectRatio, pages, style]);
 

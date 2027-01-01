@@ -7,7 +7,7 @@ Sequential stages (strictly under 4.5 GB peak VRAM on RTX 4050 6GB):
   2. Optional Vocal Separation -> python-audio-separator (chunk_duration=180s)
   3. ASR -> faster-whisper (large-v3, int8_float16) + Silero VAD
   4. Forced VRAM Flush (del model; gc.collect(); torch.cuda.empty_cache())
-  5. Forced Alignment -> WhisperX + m3hrdadfi/wav2vec2-large-xlsr-persian-v3 (~40ms precision)
+  5. Forced Alignment -> WhisperX + jonatasgrosman/wav2vec2-large-xlsr-53-persian (~40ms precision)
   6. Persian Typography -> Hazm ZWNJ & BiDi Normalization -> @remotion/captions JSON
 
 Also supports `--realign corrected.txt` using `stable-ts` after 15-second human QA edits!
@@ -33,7 +33,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("asr_engine.pipeline")
 
-DEFAULT_ALIGN_MODEL = "m3hrdadfi/wav2vec2-large-xlsr-persian-v3"
+DEFAULT_ALIGN_MODEL = "jonatasgrosman/wav2vec2-large-xlsr-53-persian"
 
 
 def extract_wav_16k_mono(input_media: Path, output_wav: Path, ffmpeg_bin: str = "ffmpeg") -> Path:

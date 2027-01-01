@@ -14,9 +14,15 @@ import { resolveConfinedPath, verifyMediaWithFfprobe } from './security.ts';
 
 const execFileAsync = promisify(execFile);
 
+export function resolveUserDataRoot(repoRoot: string): string {
+  return process.env.KINETIC_USER_DATA?.trim()
+    ? path.resolve(process.env.KINETIC_USER_DATA.trim())
+    : repoRoot;
+}
+
 /**
- * Checks isolated `<repoRoot>/runtime/...` first so desktop installs never
- * pollute or depend on global Windows system PATH.
+ * Checks isolated `<userData>/runtime/...` first, then `<repoRoot>/runtime/...` so desktop
+ * installs never pollute or depend on global Windows system PATH.
  */
 export function resolveIsolatedRuntimeBinary(
   repoRoot: string,
@@ -24,8 +30,9 @@ export function resolveIsolatedRuntimeBinary(
   fallbackCmd: string
 ): { binPath: string; isolated: boolean } {
   const roots: string[] = [];
-  if (process.env.KINETIC_USER_DATA?.trim()) {
-    roots.push(path.resolve(process.env.KINETIC_USER_DATA.trim()));
+  const userDataRoot = resolveUserDataRoot(repoRoot);
+  if (path.resolve(userDataRoot) !== path.resolve(repoRoot)) {
+    roots.push(userDataRoot);
   }
   roots.push(repoRoot);
 
@@ -47,14 +54,31 @@ export function resolvePythonBinary(repoRoot: string): {
   if (process.env.ASR_PYTHON_BIN && fs.existsSync(process.env.ASR_PYTHON_BIN)) {
     return { pythonBin: process.env.ASR_PYTHON_BIN, venvPresent: true };
   }
-  const winVenv = path.join(repoRoot, 'asr-engine', '.venv', 'Scripts', 'python.exe');
-  if (fs.existsSync(winVenv)) {
-    return { pythonBin: winVenv, venvPresent: true };
+
+  const userDataRoot = resolveUserDataRoot(repoRoot);
+  const venvRoots =
+    path.resolve(userDataRoot) !== path.resolve(repoRoot)
+      ? [
+          path.join(userDataRoot, 'runtime', 'venv'),
+          path.join(userDataRoot, 'asr-engine', '.venv'),
+          path.join(repoRoot, 'asr-engine', '.venv'),
+        ]
+      : [
+          path.join(repoRoot, 'runtime', 'venv'),
+          path.join(repoRoot, 'asr-engine', '.venv'),
+        ];
+
+  for (const venvDir of venvRoots) {
+    const winVenv = path.join(venvDir, 'Scripts', 'python.exe');
+    if (fs.existsSync(winVenv)) {
+      return { pythonBin: winVenv, venvPresent: true };
+    }
+    const posixVenv = path.join(venvDir, 'bin', 'python');
+    if (fs.existsSync(posixVenv)) {
+      return { pythonBin: posixVenv, venvPresent: true };
+    }
   }
-  const posixVenv = path.join(repoRoot, 'asr-engine', '.venv', 'bin', 'python');
-  if (fs.existsSync(posixVenv)) {
-    return { pythonBin: posixVenv, venvPresent: true };
-  }
+
   const isolated = resolveIsolatedRuntimeBinary(
     repoRoot,
     ['python/python.exe', 'python/bin/python3'],
@@ -375,10 +399,12 @@ export function probeLocalEnvironment(repoRoot: string): LocalPreflightStatus {
  * Python/CUDA + AI models), and offline bundled Persian fonts.
  */
 export function inspectRuntimeStatus(repoRoot: string): RuntimeProvisionStatus {
-  const runtimeDir = path.join(repoRoot, 'runtime');
+  const userDataRoot = resolveUserDataRoot(repoRoot);
+  const runtimeDir = path.join(userDataRoot, 'runtime');
   let diskFreeGb = 0;
   try {
-    const statfs = fs.statfsSync(repoRoot);
+    const statTarget = fs.existsSync(userDataRoot) ? userDataRoot : repoRoot;
+    const statfs = fs.statfsSync(statTarget);
     diskFreeGb = Number(((statfs.bavail * statfs.bsize) / 1024 ** 3).toFixed(1));
   } catch {
     diskFreeGb = 0;
@@ -522,7 +548,8 @@ export async function runSelfTestSuite(params: {
   const { repoRoot, serverOrigin, apiToken } = params;
   const gates: SelfTestGateResult[] = [];
   const preflight = probeLocalEnvironment(repoRoot);
-  const tempRoot = path.join(repoRoot, 'output', '.selftest');
+  const userDataRoot = resolveUserDataRoot(repoRoot);
+  const tempRoot = path.join(userDataRoot, 'output', '.selftest');
   fs.mkdirSync(tempRoot, { recursive: true });
 
   // Gate 1: torch.cuda + cuDNN 9
@@ -861,8 +888,17 @@ export async function runLocalAsrSubprocess(params: {
     args.push('--realign-text', params.realignTextPath);
   }
 
+  const userDataRoot = resolveUserDataRoot(params.repoRoot);
+  const modelsCacheDir = path.join(userDataRoot, 'runtime', 'models');
+  fs.mkdirSync(modelsCacheDir, { recursive: true });
+
   await execFileAsync(pythonBin, args, {
     cwd: params.repoRoot,
+    env: {
+      ...process.env,
+      HF_HOME: process.env.HF_HOME?.trim() || modelsCacheDir,
+      HUGGINGFACE_HUB_CACHE: process.env.HUGGINGFACE_HUB_CACHE?.trim() || modelsCacheDir,
+    },
     timeout: 10 * 60 * 1000,
     maxBuffer: 10 * 1024 * 1024,
     shell: false,

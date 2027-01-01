@@ -46,6 +46,7 @@ import {
 import {
   fontIdParamSchema,
   jobIdParamSchema,
+  localRealignBodySchema,
   localRenderBodySchema,
   localSaveTextFileBodySchema,
   localTranscribeBodySchema,
@@ -619,6 +620,7 @@ export async function startKineticServer(): Promise<{
 
     const jobId = `asr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const jobDir = resolveConfinedPath(JOBS_ROOT, jobId);
+    let consumedStreamedUpload: string | null = null;
 
     try {
       const preflight = probeLocalEnvironment(APP_ROOT);
@@ -641,6 +643,7 @@ export async function startKineticServer(): Promise<{
         if (!streamed) {
           return res.status(404).json({ error: 'فایل استریم‌شده پیدا نشد.' });
         }
+        consumedStreamedUpload = streamed;
         inputPath = streamed;
       } else {
         if (!isAllowedMediaExtension(fileExtension, 'media')) {
@@ -686,6 +689,107 @@ export async function startKineticServer(): Promise<{
       return res.status(500).json({ error: `خطا در موتور لوکال ASR: ${message}` });
     } finally {
       fs.rmSync(jobDir, { recursive: true, force: true });
+      if (consumedStreamedUpload && fs.existsSync(consumedStreamedUpload)) {
+        fs.rmSync(consumedStreamedUpload, { force: true });
+      }
+    }
+  });
+
+  /**
+   * 100% Local Forced Re-Alignment (`stable-ts` via `asr-engine/pipeline.py --realign-text`).
+   * Re-locks word-level timestamps directly against the real audio track after human QA edits.
+   */
+  app.post('/api/local/realign', async (req, res) => {
+    const parsedBody = localRealignBodySchema.safeParse(req.body ?? {});
+    if (!parsedBody.success) {
+      return res
+        .status(400)
+        .json({ error: 'متن اصلاح‌شده یا فایل رسانه‌ای معتبر برای هم‌ترازی مجدد ارسال نشده است.' });
+    }
+
+    const jobId = `realign_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const jobDir = resolveConfinedPath(JOBS_ROOT, jobId);
+    let consumedStreamedUpload: string | null = null;
+
+    try {
+      const preflight = probeLocalEnvironment(APP_ROOT);
+      if (!preflight.asrEngine.packagesReady) {
+        return res.status(503).json({
+          error: `موتور لوکال asr-engine هنوز روی این سیستم نصب نشده است (${preflight.asrEngine.detail}).`,
+          preflight,
+        });
+      }
+
+      const {
+        audioBase64,
+        uploadId,
+        fileExtension,
+        correctedText,
+        model,
+        computeType,
+        separateVocals,
+      } = parsedBody.data;
+
+      fs.mkdirSync(jobDir, { recursive: true });
+      const outputJsonPath = resolveConfinedPath(jobDir, 'realigned-captions.json');
+      const realignTextPath = resolveConfinedPath(jobDir, 'realign.txt');
+      fs.writeFileSync(realignTextPath, correctedText, 'utf8');
+
+      let inputPath: string;
+      if (uploadId) {
+        const streamed = findStreamedUploadPath(uploadId);
+        if (!streamed) {
+          return res.status(404).json({ error: 'فایل استریم‌شده پیدا نشد.' });
+        }
+        consumedStreamedUpload = streamed;
+        inputPath = streamed;
+      } else {
+        if (!isAllowedMediaExtension(fileExtension, 'media')) {
+          return res.status(400).json({ error: 'پسوند فایل ورودی مجاز نیست.' });
+        }
+        const cleanExt = fileExtension.replace(/^\./, '').toLowerCase();
+        inputPath = resolveConfinedPath(jobDir, `source.${cleanExt}`);
+        fs.writeFileSync(inputPath, Buffer.from(audioBase64 ?? '', 'base64'));
+      }
+
+      const probe = await verifyMediaWithFfprobe(inputPath, resolveFfprobeBinary(APP_ROOT));
+      if (!probe.valid) {
+        return res.status(400).json({ error: probe.error || 'فایل صوتی/ویدیویی معتبر نیست.' });
+      }
+
+      const tokens = await runLocalAsrSubprocess({
+        repoRoot: APP_ROOT,
+        inputMediaPath: inputPath,
+        outputJsonPath,
+        model,
+        computeType,
+        separateVocals,
+        realignTextPath,
+      });
+
+      const words = tokens.map((t, idx) => ({
+        id: `realign-${idx + 1}-${Date.now()}`,
+        text: t.text.trim(),
+        startMs: Math.max(0, Math.round(t.startMs)),
+        endMs: Math.max(Math.round(t.startMs) + 60, Math.round(t.endMs)),
+        confidence: typeof t.confidence === 'number' ? t.confidence : 0.95,
+        highlight: Boolean(t.highlight),
+      }));
+
+      return res.json({
+        engine: 'local-stable-ts-realign',
+        language: 'fa',
+        words,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'خطا در اجرای هم‌ترازی مجدد stable-ts';
+      console.error('[POST /api/local/realign]', err);
+      return res.status(500).json({ error: `خطا در هم‌ترازی مجدد لوکال: ${message}` });
+    } finally {
+      fs.rmSync(jobDir, { recursive: true, force: true });
+      if (consumedStreamedUpload && fs.existsSync(consumedStreamedUpload)) {
+        fs.rmSync(consumedStreamedUpload, { force: true });
+      }
     }
   });
 
@@ -892,10 +996,10 @@ export async function startKineticServer(): Promise<{
 
         const dims =
           aspectRatio === '1:1'
-            ? { width: 720, height: 720 }
+            ? { width: 1080, height: 1080 }
             : aspectRatio === '16:9'
-            ? { width: 1280, height: 720 }
-            : { width: 720, height: 1280 };
+            ? { width: 1920, height: 1080 }
+            : { width: 1080, height: 1920 };
 
         const useNvenc = preflight.ffmpeg.hasNvenc && preflight.gpu.available;
         const ffArgs = buildFfmpegAssRenderArgs({

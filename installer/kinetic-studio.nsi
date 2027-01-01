@@ -26,17 +26,14 @@
   CreateDirectory "$INSTDIR\output"
 
   ; Expose standard root uninstall.exe wrapper alongside electron-builder uninstaller
-  IfFileExists "$INSTDIR\Uninstall Kinetic Studio.exe" 0 +2
+  ; Update electron-builder's single ${UNINSTALL_REGISTRY_KEY} instead of creating a duplicate Apps entry
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio"
+  IfFileExists "$INSTDIR\Uninstall Kinetic Studio.exe" 0 +4
     CopyFiles /SILENT "$INSTDIR\Uninstall Kinetic Studio.exe" "$INSTDIR\uninstall.exe"
-
-  ; Register clean per-user entry in Windows Settings -> Installed Apps (HKCU)
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio" "DisplayName" "Kinetic Studio — Persian Motion Subtitles"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio" "Publisher" "Kinetic Studio"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio" "UninstallString" '"$INSTDIR\uninstall.exe"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio" "NoModify" 1
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio" "NoRepair" 1
+    WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+    WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+  WriteRegDWORD HKCU "${UNINSTALL_REGISTRY_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTALL_REGISTRY_KEY}" "NoRepair" 1
 
   ; In silent express mode (/S), log completion cleanly without blocking UI dialogs
   ${If} ${Silent}
@@ -58,7 +55,7 @@
   RMDir "$SMPROGRAMS\Kinetic Studio"
   Delete "$INSTDIR\uninstall.exe"
 
-  ; 3. Remove HKCU Windows Apps registration
+  ; 3. Clean up any legacy duplicate HKCU Uninstall key from older builds
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KineticStudio"
 
   ; 4. Optional full cleanup of ~6GB AI models, Python .venv, and isolated runtime tools
@@ -77,5 +74,6 @@
   ${Else}
     ; In silent uninstall mode remove temporary job caches while preserving user videos in output/
     RMDir /r "$INSTDIR\resources\app\output\.jobs"
+    RMDir /r "$LOCALAPPDATA\KineticStudio\output\.jobs"
   ${EndIf}
 !macroend

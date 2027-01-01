@@ -244,4 +244,107 @@ test('desktop/provisioner.mjs resolves Express vs Full profiles, bounds parallel
   assert.equal(typeof nodeCheck.reason, 'string');
 });
 
+test('offline Persian align model matches runtime-manifest.json across express & full profiles', async () => {
+  const fs = await import('node:fs');
+  const repoRoot = path.resolve(process.cwd());
+  const pipelinePy = fs.readFileSync(path.join(repoRoot, 'asr-engine', 'pipeline.py'), 'utf8');
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'desktop', 'runtime-manifest.json'), 'utf8')
+  ) as {
+    profiles: {
+      express: { modelRepos: string[] };
+      full: { modelRepos: string[] };
+    };
+  };
+
+  const match = /DEFAULT_ALIGN_MODEL\s*=\s*"([^"]+)"/.exec(pipelinePy);
+  assert.ok(match, 'DEFAULT_ALIGN_MODEL must be defined in asr-engine/pipeline.py');
+  const alignModel = match[1];
+  assert.equal(alignModel, 'jonatasgrosman/wav2vec2-large-xlsr-53-persian');
+  assert.ok(manifest.profiles.express.modelRepos.includes(alignModel));
+  assert.ok(manifest.profiles.full.modelRepos.includes(alignModel));
+});
+
+test('localBridge respects KINETIC_USER_DATA for runtime/models and runtime/venv', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const { inspectRuntimeStatus, resolvePythonBinary } = await import('./localBridge');
+
+  const tmpUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-userdata-'));
+  const prevUserData = process.env.KINETIC_USER_DATA;
+  const prevAsrBin = process.env.ASR_PYTHON_BIN;
+  try {
+    delete process.env.ASR_PYTHON_BIN;
+    process.env.KINETIC_USER_DATA = tmpUserData;
+
+    const fakePy =
+      process.platform === 'win32'
+        ? path.join(tmpUserData, 'runtime', 'venv', 'Scripts', 'python.exe')
+        : path.join(tmpUserData, 'runtime', 'venv', 'bin', 'python');
+    fs.mkdirSync(path.dirname(fakePy), { recursive: true });
+    fs.writeFileSync(fakePy, '#!/bin/sh\nexit 0\n');
+
+    const fakeModelMarker = path.join(tmpUserData, 'runtime', 'models', 'models--persian');
+    fs.mkdirSync(fakeModelMarker, { recursive: true });
+
+    const py = resolvePythonBinary(path.resolve(process.cwd()));
+    assert.equal(py.venvPresent, true);
+    assert.equal(py.pythonBin, fakePy);
+
+    const status = inspectRuntimeStatus(path.resolve(process.cwd()));
+    assert.equal(status.runtimeDir, path.join(tmpUserData, 'runtime'));
+    const modelsTool = status.tools.find((t) => t.id === 'models');
+    assert.ok(modelsTool);
+    assert.equal(modelsTool.installed, true);
+    assert.equal(modelsTool.path, path.join(tmpUserData, 'runtime', 'models'));
+  } finally {
+    if (prevUserData === undefined) delete process.env.KINETIC_USER_DATA;
+    else process.env.KINETIC_USER_DATA = prevUserData;
+    if (prevAsrBin === undefined) delete process.env.ASR_PYTHON_BIN;
+    else process.env.ASR_PYTHON_BIN = prevAsrBin;
+    fs.rmSync(tmpUserData, { recursive: true, force: true });
+  }
+});
+
+test('localRealignBodySchema validates realign requests and rejects invalid inputs', async () => {
+  const { localRealignBodySchema } = await import('./schemas');
+
+  const ok = localRealignBodySchema.safeParse({
+    uploadId: 'upl_0123456789abcdef',
+    correctedText: 'سلام به همه کاربران کینتیک استودیو',
+    model: 'large-v3-turbo',
+  });
+  assert.equal(ok.success, true);
+
+  const missingMedia = localRealignBodySchema.safeParse({
+    correctedText: 'متن بدون فایل صوتی',
+  });
+  assert.equal(missingMedia.success, false);
+
+  const emptyText = localRealignBodySchema.safeParse({
+    uploadId: 'upl_0123456789abcdef',
+    correctedText: '   ',
+  });
+  assert.equal(emptyText.success, false);
+});
+
+test('NSIS installer avoids duplicate Uninstall keys and stray asset markdown is deleted', async () => {
+  const fs = await import('node:fs');
+  const repoRoot = path.resolve(process.cwd());
+  const nsi = fs.readFileSync(path.join(repoRoot, 'installer', 'kinetic-studio.nsi'), 'utf8');
+
+  assert.equal(
+    nsi.includes('WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\KineticStudio"'),
+    false,
+    'NSIS must not write a duplicate HKCU Uninstall\\KineticStudio entry'
+  );
+  assert.ok(nsi.includes('WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" "UninstallString"'));
+  assert.equal(
+    fs.existsSync(
+      path.join(repoRoot, 'public', 'assets', 'aistudio', 'Gemini-__________________-20261229-1908_439f1527.md')
+    ),
+    false
+  );
+});
+
 

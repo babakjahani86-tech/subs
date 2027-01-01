@@ -358,10 +358,14 @@ async function main() {
     `[provisioner] Profile=${profileCfg.profile} (model=${profileCfg.whisperModel}, parallel=${maxConcurrency}, smart-skip=on)`
   );
 
+  const modelsCacheDir = path.join(runtimeDir, 'models');
+  fs.mkdirSync(modelsCacheDir, { recursive: true });
+
   const childEnv = {
     ...process.env,
     HF_ENDPOINT: hfEndpoint,
-    HF_HOME: path.join(runtimeDir, 'models'),
+    HF_HOME: modelsCacheDir,
+    HUGGINGFACE_HUB_CACHE: modelsCacheDir,
     ...(proxyUrl ? { HTTPS_PROXY: proxyUrl, HTTP_PROXY: proxyUrl } : {}),
   };
 
@@ -398,24 +402,29 @@ async function main() {
   }
 
   // Phase 2: Isolated Python 3.11 + PyTorch CUDA 12.8 (`cu128` locked)
+  const asrDir = path.join(APP_ROOT, 'asr-engine');
+  const venvDir =
+    path.resolve(USER_DATA_ROOT) !== path.resolve(APP_ROOT)
+      ? path.join(runtimeDir, 'venv')
+      : path.join(asrDir, '.venv');
+  const pyBin =
+    process.platform === 'win32'
+      ? path.join(venvDir, 'Scripts', 'python.exe')
+      : path.join(venvDir, 'bin', 'python');
+
   if (steps.has('python')) {
     const isolatedUv = path.join(USER_DATA_ROOT, 'runtime', 'uv', 'uv.exe');
     const uvBin = fs.existsSync(isolatedUv) ? isolatedUv : 'uv';
-    const asrDir = path.join(APP_ROOT, 'asr-engine');
-    const venvDir = path.join(asrDir, '.venv');
-    const pyBin =
-      process.platform === 'win32'
-        ? path.join(venvDir, 'Scripts', 'python.exe')
-        : path.join(venvDir, 'bin', 'python');
 
     if (!fs.existsSync(pyBin)) {
+      fs.mkdirSync(path.dirname(venvDir), { recursive: true });
       execFileSync(uvBin, ['python', 'install', '3.11'], {
         cwd: asrDir,
         env: childEnv,
         stdio: 'inherit',
         shell: false,
       });
-      execFileSync(uvBin, ['venv', '--python', '3.11', '.venv'], {
+      execFileSync(uvBin, ['venv', '--python', '3.11', venvDir], {
         cwd: asrDir,
         env: childEnv,
         stdio: 'inherit',
@@ -424,6 +433,7 @@ async function main() {
     }
 
     // Install PyTorch CUDA 12.8 first + requirements with anti-CPU-overwrite guard
+    // Uses `uv pip install` directly against requirements.txt so uv.lock mismatches never stall Windows installs
     execFileSync(
       uvBin,
       [
@@ -458,13 +468,14 @@ async function main() {
 
   // Phase 3: Offline Persian AI Models (Express: large-v3-turbo ~1.6GB | Full: large-v3 ~3GB)
   if (steps.has('models')) {
-    const pyBin =
+    const fallbackRepoPyBin =
       process.platform === 'win32'
-        ? path.join(APP_ROOT, 'asr-engine', '.venv', 'Scripts', 'python.exe')
-        : path.join(APP_ROOT, 'asr-engine', '.venv', 'bin', 'python');
+        ? path.join(asrDir, '.venv', 'Scripts', 'python.exe')
+        : path.join(asrDir, '.venv', 'bin', 'python');
+    const activePyBin = fs.existsSync(pyBin) ? pyBin : fallbackRepoPyBin;
 
-    if (fs.existsSync(pyBin)) {
-      const cacheDir = path.join(runtimeDir, 'models');
+    if (fs.existsSync(activePyBin)) {
+      const cacheDir = modelsCacheDir;
       fs.mkdirSync(cacheDir, { recursive: true });
       const reposJson = JSON.stringify(profileCfg.modelRepos);
       const dlScript = [
@@ -476,7 +487,7 @@ async function main() {
         '    print(f"[models] Syncing {repo} into {cache_dir} (resume enabled)...")',
         '    snapshot_download(repo_id=repo, cache_dir=cache_dir, resume_download=True)',
       ].join('\n');
-      execFileSync(pyBin, ['-c', dlScript, reposJson], {
+      execFileSync(activePyBin, ['-c', dlScript, reposJson], {
         cwd: APP_ROOT,
         env: childEnv,
         stdio: 'inherit',

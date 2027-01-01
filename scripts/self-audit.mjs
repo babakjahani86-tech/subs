@@ -136,10 +136,23 @@ function resolvePythonBin(appRoot, userDataRoot) {
   if (process.env.ASR_PYTHON_BIN && fs.existsSync(process.env.ASR_PYTHON_BIN)) {
     return { bin: process.env.ASR_PYTHON_BIN, venvPresent: true };
   }
-  const winVenv = path.join(appRoot, 'asr-engine', '.venv', 'Scripts', 'python.exe');
-  if (fs.existsSync(winVenv)) return { bin: winVenv, venvPresent: true };
-  const posixVenv = path.join(appRoot, 'asr-engine', '.venv', 'bin', 'python');
-  if (fs.existsSync(posixVenv)) return { bin: posixVenv, venvPresent: true };
+  const venvDirs =
+    path.resolve(userDataRoot) !== path.resolve(appRoot)
+      ? [
+          path.join(userDataRoot, 'runtime', 'venv'),
+          path.join(userDataRoot, 'asr-engine', '.venv'),
+          path.join(appRoot, 'asr-engine', '.venv'),
+        ]
+      : [
+          path.join(appRoot, 'runtime', 'venv'),
+          path.join(appRoot, 'asr-engine', '.venv'),
+        ];
+  for (const venvDir of venvDirs) {
+    const winVenv = path.join(venvDir, 'Scripts', 'python.exe');
+    if (fs.existsSync(winVenv)) return { bin: winVenv, venvPresent: true };
+    const posixVenv = path.join(venvDir, 'bin', 'python');
+    if (fs.existsSync(posixVenv)) return { bin: posixVenv, venvPresent: true };
+  }
   const isolated = resolveIsolatedBinary(
     appRoot,
     userDataRoot,

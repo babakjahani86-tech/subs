@@ -425,10 +425,108 @@ export default function App() {
     return report;
   }, [project.words]);
 
+  const streamFileForLocalApi = useCallback(async (file: File): Promise<string> => {
+    const mediaExt = file.name.split('.').pop()?.toLowerCase() || 'mp4';
+    const uploadRes = await apiFetch('/api/local/upload-stream', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Media-Ext': mediaExt,
+      },
+      body: file,
+    });
+    const uploadData = (await uploadRes.json()) as { uploadId?: string; error?: string };
+    if (!uploadRes.ok || !uploadData.uploadId) {
+      throw new Error(uploadData.error || 'خطا در استریم فایل رسانه‌ای به سرور لوکال');
+    }
+    return uploadData.uploadId;
+  }, []);
+
+  const readMediaDurationMs = useCallback((objectUrl: string, isAudioOnly: boolean): Promise<number | null> => {
+    return new Promise((resolve) => {
+      const el = document.createElement(isAudioOnly ? 'audio' : 'video');
+      el.preload = 'metadata';
+      const cleanup = () => {
+        el.onloadedmetadata = null;
+        el.onerror = null;
+        el.removeAttribute('src');
+        el.load();
+      };
+      const timer = window.setTimeout(() => {
+        cleanup();
+        resolve(null);
+      }, 4500);
+      el.onloadedmetadata = () => {
+        window.clearTimeout(timer);
+        const sec = el.duration;
+        cleanup();
+        resolve(Number.isFinite(sec) && sec > 0 ? Math.round(sec * 1000) : null);
+      };
+      el.onerror = () => {
+        window.clearTimeout(timer);
+        cleanup();
+        resolve(null);
+      };
+      el.src = objectUrl;
+    });
+  }, []);
+
   const handleRunRealign = useCallback(async () => {
     setIsRealigning(true);
     setRealignError(null);
     try {
+      const canUseLocalRealign =
+        Boolean(preflight?.asrEngine.packagesReady) &&
+        Boolean(videoFile) &&
+        project.words.length > 0;
+
+      if (canUseLocalRealign && videoFile) {
+        const correctedText = project.words
+          .map((w) => w.text.trim())
+          .filter(Boolean)
+          .join(' ');
+        if (!correctedText) {
+          setHasManualEdits(false);
+          return;
+        }
+        const uploadId = await streamFileForLocalApi(videoFile);
+        const res = await apiFetch('/api/local/realign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uploadId,
+            correctedText,
+            model:
+              pipelineConfig.whisperModel === 'large-v3-turbo-int8'
+                ? 'large-v3-turbo'
+                : 'large-v3',
+            computeType:
+              pipelineConfig.whisperModel === 'large-v3-fp16' ? 'float16' : 'int8_float16',
+            separateVocals: pipelineConfig.useVocalSeparation,
+          }),
+        });
+        const data = (await res.json()) as { words?: WordToken[]; error?: string };
+        if (!res.ok) {
+          throw new Error(data.error || 'خطا در هم‌ترازی مجدد صوتی (stable-ts)');
+        }
+        if (Array.isArray(data.words) && data.words.length > 0) {
+          const { words: cleanWords, report } = normalizeWordTokens(data.words);
+          const lastWord = cleanWords[cleanWords.length - 1];
+          setProject((prev) => {
+            setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
+            return {
+              ...prev,
+              durationMs: Math.max(prev.durationMs, (lastWord?.endMs ?? 0) + 400),
+              words: cleanWords,
+              lastNormalizedAt: new Date().toISOString(),
+            };
+          });
+          setLastNormReport(report);
+        }
+        setHasManualEdits(false);
+        return;
+      }
+
       const res = await apiFetch('/api/normalize-persian', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -453,57 +551,83 @@ export default function App() {
         });
       }
       setHasManualEdits(false);
-    } catch {
-      setRealignError('خطا در هم‌ترازی مجدد متن');
+    } catch (err) {
+      setRealignError(err instanceof Error ? err.message : 'خطا در هم‌ترازی مجدد متن');
     } finally {
       setIsRealigning(false);
     }
-  }, [project.words]);
+  }, [
+    pipelineConfig.useVocalSeparation,
+    pipelineConfig.whisperModel,
+    preflight?.asrEngine.packagesReady,
+    project.words,
+    streamFileForLocalApi,
+    videoFile,
+  ]);
 
-  const handleUploadMedia = useCallback(async (file: File) => {
-    setExtractError(null);
-    setIsPlaying(false);
-    setShowEmptyDropCard(false);
-    setVideoFile(file);
-    setAudioPeaks(null);
-    const nextUrl = URL.createObjectURL(file);
-    setVideoUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return nextUrl;
-    });
-    setCurrentTimeMs(0);
+  const handleUploadMedia = useCallback(
+    async (file: File) => {
+      setExtractError(null);
+      setIsPlaying(false);
+      setShowEmptyDropCard(false);
+      setVideoFile(file);
+      setAudioPeaks(null);
+      const nextUrl = URL.createObjectURL(file);
+      setVideoUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return nextUrl;
+      });
+      setCurrentTimeMs(0);
 
-    extractWaveformPeaksFromFile(file, 56).then((peaks) => {
-      if (peaks) setAudioPeaks(peaks);
-    });
+      extractWaveformPeaksFromFile(file, 56).then((peaks) => {
+        if (peaks) setAudioPeaks(peaks);
+      });
 
-    try {
-      const extracted = await extractAudio16kWavFromFile(file);
-      setProject((prev) => ({
-        ...prev,
-        title: file.name.replace(/\.[^.]+$/, ''),
-        durationMs: Math.max(2000, extracted.durationMs),
-      }));
-    } catch {
-      setProject((prev) => ({
-        ...prev,
-        title: file.name.replace(/\.[^.]+$/, ''),
-      }));
-    }
-  }, []);
+      const isAudioOnly = file.type.startsWith('audio/');
+      const metaDurationMs = await readMediaDurationMs(nextUrl, isAudioOnly);
+      if (metaDurationMs && metaDurationMs > 0) {
+        setProject((prev) => ({
+          ...prev,
+          title: file.name.replace(/\.[^.]+$/, ''),
+          durationMs: Math.max(2000, metaDurationMs),
+        }));
+        return;
+      }
+
+      try {
+        const extracted = await extractAudio16kWavFromFile(file);
+        setProject((prev) => ({
+          ...prev,
+          title: file.name.replace(/\.[^.]+$/, ''),
+          durationMs: Math.max(2000, extracted.durationMs),
+        }));
+      } catch {
+        setProject((prev) => ({
+          ...prev,
+          title: file.name.replace(/\.[^.]+$/, ''),
+        }));
+      }
+    },
+    [readMediaDurationMs]
+  );
 
   const handleExtractSubtitles = useCallback(async () => {
     if (!videoFile) return;
     setIsExtracting(true);
     setExtractError(null);
     try {
-      const extracted = await extractAudio16kWavFromFile(videoFile);
       const useLocalEngine = Boolean(preflight?.asrEngine.packagesReady);
-      const endpoint = useLocalEngine ? '/api/local/transcribe' : '/api/transcribe';
-      const payload = useLocalEngine
-        ? {
-            audioBase64: extracted.wavBase64,
-            fileExtension: 'wav',
+      let fallbackDurationMs = project.durationMs;
+      let res: Response;
+
+      if (useLocalEngine) {
+        // Stream full media file directly to local disk so long videos (>3 min) are never truncated in browser RAM
+        const uploadId = await streamFileForLocalApi(videoFile);
+        res = await apiFetch('/api/local/transcribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uploadId,
             model:
               pipelineConfig.whisperModel === 'large-v3-turbo-int8'
                 ? 'large-v3-turbo'
@@ -511,18 +635,21 @@ export default function App() {
             computeType:
               pipelineConfig.whisperModel === 'large-v3-fp16' ? 'float16' : 'int8_float16',
             separateVocals: pipelineConfig.useVocalSeparation,
-          }
-        : {
+          }),
+        });
+      } else {
+        const extracted = await extractAudio16kWavFromFile(videoFile);
+        fallbackDurationMs = extracted.durationMs;
+        res = await apiFetch('/api/transcribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
             audioBase64: extracted.wavBase64,
             mimeType: 'audio/wav',
             durationMs: extracted.durationMs,
-          };
-
-      const res = await apiFetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+          }),
+        });
+      }
 
       const data = (await res.json()) as { words?: WordToken[]; error?: string };
       if (!res.ok) {
@@ -539,7 +666,7 @@ export default function App() {
         setWordHistory((hist) => [...hist.slice(-(MAX_UNDO_HISTORY - 1)), prev.words]);
         return {
           ...prev,
-          durationMs: Math.max(extracted.durationMs, (lastWord?.endMs ?? 0) + 400),
+          durationMs: Math.max(prev.durationMs, fallbackDurationMs, (lastWord?.endMs ?? 0) + 400),
           words: normalized,
           lastNormalizedAt: new Date().toISOString(),
         };
@@ -556,6 +683,8 @@ export default function App() {
     pipelineConfig.useVocalSeparation,
     pipelineConfig.whisperModel,
     preflight?.asrEngine.packagesReady,
+    project.durationMs,
+    streamFileForLocalApi,
     videoFile,
   ]);
 

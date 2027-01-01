@@ -59,6 +59,20 @@ export const localTranscribeBodySchema = z
     message: 'Either audioBase64 or uploadId is required.',
   });
 
+export const localRealignBodySchema = z
+  .object({
+    audioBase64: z.string().min(16).optional(),
+    uploadId: z.string().regex(/^upl_[a-f0-9]{16}$/).optional(),
+    fileExtension: z.string().min(1).max(10).optional().default('wav'),
+    correctedText: z.string().trim().min(1).max(200_000),
+    model: z.enum(['large-v3', 'large-v3-turbo', 'medium', 'small']).optional().default('large-v3'),
+    computeType: z.enum(['int8_float16', 'float16', 'int8', 'float32']).optional().default('int8_float16'),
+    separateVocals: z.boolean().optional().default(false),
+  })
+  .refine((data) => Boolean(data.audioBase64 || data.uploadId), {
+    message: 'Either audioBase64 or uploadId is required.',
+  });
+
 export const normalizePersianBodySchema = z.object({
   words: z.array(wordTokenSchema).min(1).max(10_000),
 });
